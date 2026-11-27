@@ -312,10 +312,47 @@ class CertificateService {
 	}
 
 	/**
+	 * SSH access (rsync/scp/sftp to one's files) is opt-in, per user: the addresses it is allowed
+	 * from (IPv4/IPv6 addresses or CIDR ranges, comma-separated). Empty = no SSH access.
+	 */
+	public function getSshAllowedFrom(string $userId): string {
+		return $this->config->getUserValue($userId, 'files_sharding', 'ssh_allowed_from', '');
+	}
+
+	/**
+	 * Store the user's SSH addresses (normalised) and update the index. Throws
+	 * \InvalidArgumentException naming an entry that is not an address or range.
+	 */
+	public function setSshAllowedFrom(string $userId, string $list): string {
+		$out = [];
+		foreach (preg_split('/[\s,]+/', trim($list)) ?: [] as $entry) {
+			if ($entry === '') {
+				continue;
+			}
+			[$ip, $bits] = array_pad(explode('/', $entry, 2), 2, null);
+			$bin = @inet_pton($ip);
+			$max = $bin === false ? 0 : strlen($bin) * 8;
+			if ($bin === false || ($bits !== null && (!ctype_digit($bits) || (int)$bits > $max))) {
+				throw new \InvalidArgumentException("Not an IP address or range: {$entry}");
+			}
+			$out[] = inet_ntop($bin) . ($bits !== null ? '/' . (int)$bits : '');
+		}
+		if (count($out) > 50) {
+			throw new \InvalidArgumentException('At most 50 addresses or ranges.');
+		}
+		$value = implode(',', array_values(array_unique($out)));
+		$this->config->setUserValue($userId, 'files_sharding', 'ssh_allowed_from', $value);
+		$this->updateSshKeyIndex($userId);
+		return $value;
+	}
+
+	/**
 	 * Index of the users' SSH keys for the SSH login on this node (rsync/scp/sftp to one's
-	 * files): <datadirectory>/.files_sharding_ssh_keys, one line "<uid> <base64 ssh-rsa key>".
-	 * sshd's AuthorizedKeysCommand finds the user by the key presented. Kept by
-	 * generateCertificate/deleteCertificate; rebuilt by occ files_sharding:ssh-keys.
+	 * files): <datadirectory>/.files_sharding_ssh_keys, one line per user who has a certificate
+	 * AND has allowed SSH access: "<uid> <base64 ssh-rsa key> <allowed addresses>". sshd's
+	 * AuthorizedKeysCommand finds the user by the key presented and passes the addresses to sshd
+	 * (from="..."). Kept by generateCertificate/deleteCertificate/setSshAllowedFrom; rebuilt by
+	 * occ files_sharding:ssh-keys.
 	 */
 	public function sshKeyIndexPath(): string {
 		return rtrim($this->config->getSystemValueString('datadirectory', ''), '/') . '/.files_sharding_ssh_keys';
@@ -332,9 +369,9 @@ class CertificateService {
 		flock($fh, LOCK_EX);
 		$lines = array_filter(explode("\n", (string)stream_get_contents($fh)),
 			static fn (string $l): bool => $l !== '' && strtok($l, ' ') !== $userId);
-		$key = $this->sshPublicKeyFromCert($userId);
-		if ($key !== '') {
-			$lines[] = $userId . ' ' . $key;
+		$line = $this->sshIndexLine($userId);
+		if ($line !== '') {
+			$lines[] = $line;
 		}
 		ftruncate($fh, 0);
 		rewind($fh);
@@ -346,15 +383,21 @@ class CertificateService {
 		return true;
 	}
 
+	/** The user's index line, or '' (no certificate, or SSH access not allowed from anywhere). */
+	private function sshIndexLine(string $userId): string {
+		$from = $this->getSshAllowedFrom($userId);
+		$key = $from !== '' ? $this->sshPublicKeyFromCert($userId) : '';
+		return $key === '' ? '' : $userId . ' ' . $key . ' ' . $from;
+	}
+
 	/** Rebuild the whole index from the certificates in the data directory. Returns the number of keys. */
 	public function rebuildSshKeyIndex(): int {
 		$dataDir = rtrim($this->config->getSystemValueString('datadirectory', ''), '/');
 		$lines = [];
 		foreach (glob($dataDir . '/*/files_sharding_ssl/usercert.pem') ?: [] as $cert) {
-			$userId = basename(dirname($cert, 2));
-			$key = $this->sshPublicKeyFromCert($userId);
-			if ($key !== '') {
-				$lines[] = $userId . ' ' . $key;
+			$line = $this->sshIndexLine(basename(dirname($cert, 2)));
+			if ($line !== '') {
+				$lines[] = $line;
 			}
 		}
 		$tmp = $this->sshKeyIndexPath() . '.tmp';

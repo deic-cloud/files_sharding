@@ -158,6 +158,7 @@ function renderCertInfo(info) {
 async function loadCertInfo() {
   const d = await ocsCall('GET', '/x509/certinfo');
   renderCertInfo(d.ocs?.data || null);
+  loadSsh();
 }
 
 document.getElementById('fsh-cert-generate').addEventListener('click', async () => {
@@ -184,6 +185,41 @@ document.getElementById('fsh-cert-delete').addEventListener('click', async () =>
     status('Certificate deleted.', true);
   } else {
     status(r.ocs?.meta?.message || 'Error', false);
+  }
+});
+
+// ── SSH access (rsync, scp, sftp) ─────────────────────────────────────────────
+
+function renderSsh(d) {
+  const from = (d && d.allowed_from) || '';
+  document.getElementById('fsh-ssh-from').value = from.split(',').filter(Boolean).join(', ');
+  document.getElementById('fsh-ssh-nokey').style.display = d && d.has_key ? 'none' : '';
+  const usage = document.getElementById('fsh-ssh-usage');
+  if (from === '' || !(d && d.has_key)) {
+    usage.style.display = 'none';
+    return;
+  }
+  const host = 'data@' + window.location.hostname;
+  usage.innerHTML = '<p>On for: <code>' + e(from) + '</code>. Log in as <code>' + e(host) + '</code> with your key, e.g.:</p>'
+    + '<pre>rsync -av -e "ssh -i id_rsa" results/ ' + e(host) + ':results/\n'
+    + 'scp -i id_rsa data.tar ' + e(host) + ':\n'
+    + 'sftp -i id_rsa ' + e(host) + '</pre>';
+  usage.style.display = '';
+}
+
+async function loadSsh() {
+  const d = await ocsCall('GET', '/ssh-access');
+  renderSsh(d.ocs?.data || null);
+}
+
+document.getElementById('fsh-ssh-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const r = await ocsCall('PUT', '/ssh-access', { allowedFrom: document.getElementById('fsh-ssh-from').value });
+  if (r.ocs?.meta?.status === 'ok') {
+    await loadSsh();
+    status(r.ocs.data.allowed_from ? 'SSH access saved.' : 'SSH access is off.', true);
+  } else {
+    status(r.ocs?.data?.message || r.ocs?.meta?.message || 'Error', false);
   }
 });
 

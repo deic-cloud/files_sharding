@@ -104,6 +104,9 @@ return [
 
 		// Folder visibility rules
 		['name' => 'api#getFolders',    'url' => '/api/v1/folders',        'verb' => 'GET'],
+		// SSH access (rsync/scp/sftp): the addresses it is allowed from
+		['name' => 'api#getSshAccess',  'url' => '/api/v1/ssh-access',     'verb' => 'GET'],
+		['name' => 'api#setSshAccess',  'url' => '/api/v1/ssh-access',     'verb' => 'PUT'],
 		['name' => 'api#addFolder',     'url' => '/api/v1/folders',        'verb' => 'POST'],
 		['name' => 'api#updateFolder',  'url' => '/api/v1/folders/{id}',   'verb' => 'PUT'],
 		['name' => 'api#deleteFolder',  'url' => '/api/v1/folders/{id}',   'verb' => 'DELETE'],

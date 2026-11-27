@@ -648,6 +648,28 @@ class ApiController extends OCSController {
 		return $ok ? new DataResponse(['success' => true]) : new DataResponse(['message' => 'Folder rule not found'], 404);
 	}
 
+	// ── SSH access: rsync/scp/sftp to one's files (personal - own user only) ──
+
+	/** The addresses SSH access is allowed from ('' = off), and whether there is a key (certificate). */
+	#[NoAdminRequired]
+	public function getSshAccess(): DataResponse {
+		$userId = $this->currentUserId();
+		return new DataResponse([
+			'allowed_from' => $this->certificateService->getSshAllowedFrom($userId),
+			'has_key'      => $this->certificateService->sshPublicKeyFromCert($userId) !== '',
+		]);
+	}
+
+	#[NoAdminRequired]
+	public function setSshAccess(string $allowedFrom = ''): DataResponse {
+		try {
+			$value = $this->certificateService->setSshAllowedFrom($this->currentUserId(), $allowedFrom);
+		} catch (\InvalidArgumentException $e) {
+			return new DataResponse(['message' => $e->getMessage()], 400);
+		}
+		return new DataResponse(['allowed_from' => $value]);
+	}
+
 	// ── X.509 client-certificate DNs (personal — own user only) ─────────────
 
 	/** Returns all stored X.509 DNs for the current user. */

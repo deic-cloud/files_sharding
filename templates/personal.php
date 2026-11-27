@@ -9,7 +9,8 @@ $sudoInitiateUrl = $_['sudo_initiate_url'] ?? '';
 <!-- ── Folder visibility rules ─────────────────────────────────────── -->
 <h3>Folder visibility rules</h3>
 <p class="settings-hint">Restrict access to specific folders based on client IP address or client type.
-Leave <em>Allowed from</em> empty to allow from any IP.</p>
+Leave <em>Allowed from</em> empty to allow from any IP. These rules apply to sync clients and other
+WebDAV programs; SSH access (rsync, scp, sftp) has its own setting below.</p>
 
 <table id="fsh-folders" style="width:100%;border-collapse:collapse;margin-bottom:.8em">
  <thead>
@@ -56,6 +57,20 @@ Use it for passwordless WebDAV login (add its DN above) or HTTPS client authenti
  <button id="fsh-cert-delete" type="button" style="display:none">Delete certificate &amp; key</button>
 </div>
 
+<!-- ── SSH access: rsync, scp, sftp ─────────────────────────────────── -->
+<h3 id="ssh-access">SSH access (rsync, scp, sftp)</h3>
+<p class="settings-hint">Copy files to and from your files with rsync, scp or sftp, using the SSH key of
+your personal certificate (<em>Download SSH key</em> above). SSH access is off until you enter the
+addresses you will connect from, e.g. your institution's network - a key that ends up in the wrong
+place is then of no use elsewhere. <code>0.0.0.0/0</code> allows any address (not recommended).</p>
+<div id="fsh-ssh-nokey" class="settings-hint" style="display:none">Generate a personal certificate first: SSH access uses its key.</div>
+<form id="fsh-ssh-form" style="display:flex;gap:.5em;align-items:flex-end;flex-wrap:wrap;margin-bottom:.6em">
+ <label>Allowed from (IP addresses or ranges, comma-separated)<br>
+  <input type="text" id="fsh-ssh-from" placeholder="192.38.64.0/18, 130.225.0.0/16" style="width:420px"></label>
+ <button type="submit" class="primary">Save</button>
+</form>
+<div id="fsh-ssh-usage" class="settings-hint" style="display:none"></div>
+
 <p id="fsh-personal-status" style="color:var(--color-error,red);min-height:1.2em"></p>
 
 <!-- ── Re-authenticate via master ──────────────────────────────────── -->
@@ -84,4 +99,5 @@ Use it for passwordless WebDAV login (add its DN above) or HTTPS client authenti
 #fsh-cert-info dt { font-weight:bold; }
 #fsh-cert-info .fsh-cert-downloads { margin-top:.4em; display:flex; flex-wrap:wrap; gap:.5em; }
 #fsh-cert-info .fsh-cert-ca { margin:1.2em 0 0; max-width:70ch; color:var(--color-text-maxcontrast); }
+#fsh-ssh-usage pre { margin:.3em 0; padding:.4em .6em; background:var(--color-background-dark,#f4f4f4); border-radius:4px; overflow-x:auto; }
 </style>
