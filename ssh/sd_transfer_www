@@ -1,0 +1,56 @@
+#!/bin/sh
+#
+# sd_transfer_www <uid> - run as the data's owner (www): serve rsync or SFTP (= scp, sftp, file
+# managers) confined to <datadir>/<uid>/files, then tell Nextcloud what changed.
+#
+#   rsync --server ...  -> rrsync -munge -no-lock <dir>   (rsync's own restricted mode)
+#   sftp subsystem      -> rclone serve sftp --stdio <dir> (local disk, cannot leave <dir>,
+#                          symlinks not followed)
+#   scp -t/-f (scp -O)  -> refused: plain scp uses SFTP since OpenSSH 9.0
+#   anything else       -> refused
+#
+# Afterwards: every directory that gained, lost or renamed entries, and the directory of every file
+# written in place, changed its inode (ctime) during the session - even where rsync keeps the source's
+# modification times. Those directories get a shallow files:scan, so sizes and etags are right at once.
+. /usr/local/etc/sd_transfer.conf
+set -f
+uid=$1
+src=${SSH_CLIENT%% *}
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') [$uid $src] $*" >> "$LOG"; }
+case "$uid" in ""|.*|*[!A-Za-z0-9@._+-]*) echo "sd_transfer: invalid account" >&2; exit 1 ;; esac
+root=$DATADIR/$uid/files
+if [ ! -d "$root" ]; then
+	echo "Your files are not on this server - connect to your home server." >&2
+	log "refused: no $root"; exit 1
+fi
+cmd=$SSH_ORIGINAL_COMMAND
+marker=$(mktemp "${TMPDIR:-/tmp}/sd_transfer.XXXXXX") || exit 1
+case "$cmd" in
+	"rsync --server "*)
+		log "rsync: $cmd"
+		"$RRSYNC" -munge -no-lock "$root"; rc=$? ;;
+	# a subsystem request arrives as the configured subsystem command, e.g. "internal-sftp "
+	""|sftp|sftp\ *|internal-sftp|internal-sftp\ *|*/sftp-server|*/sftp-server\ *)
+		log "sftp"
+		"$RCLONE" serve sftp --stdio --config /dev/null "$root"; rc=$? ;;
+	"scp "*)
+		echo "Use scp without -O (it then uses SFTP)." >&2
+		log "refused (old scp protocol): $cmd"; rm -f "$marker"; exit 1 ;;
+	*)
+		echo "Only rsync, scp and sftp are offered here." >&2
+		log "refused: $cmd"; rm -f "$marker"; exit 1 ;;
+esac
+# Nextcloud has no use for symbolic links (rsync stores them defused, -munge): remove the session's
+links=$(find "$root" -type l -cnewer "$marker" -print -delete 2>/dev/null | wc -l | tr -d ' ')
+[ "$links" = 0 ] || log "removed $links symbolic link(s)"
+dirs=$( { find "$root" -cnewer "$marker" -type d -print; find "$root" -cnewer "$marker" ! -type d -exec dirname {} \; ; } 2>/dev/null | sort -u )
+rm -f "$marker"
+n=0
+while IFS= read -r d; do
+	[ -n "$d" ] || continue
+	"$PHP" "$OCC" files:scan --shallow --path="/${d#"$DATADIR"/}" -q; n=$((n + 1))
+done <<EOD
+$dirs
+EOD
+log "done: rc=$rc, $n folder(s) rescanned"
+exit $rc

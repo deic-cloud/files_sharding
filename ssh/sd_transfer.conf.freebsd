@@ -1,0 +1,9 @@
+# /usr/local/etc/sd_transfer.conf - rsync/scp/sftp to one's ScienceData files over SSH (FreeBSD silos)
+LOGIN_USER=data
+DATADIR=/tank/data/nextcloud
+WWW_USER=www
+PHP=/usr/local/bin/php
+OCC=/usr/local/www/nextcloud/occ
+RCLONE=/usr/local/bin/rclone
+RRSYNC=/usr/local/bin/rrsync
+LOG=/var/log/sd_transfer.log

@@ -1,0 +1,5 @@
+#!/bin/sh
+# sd_transfer <uid> - forced command of the login account: hand over to the data's owner (www).
+# sudoers allows exactly this (and keeps SSH_ORIGINAL_COMMAND); the uid comes from sd_ssh_keys.
+. /usr/local/etc/sd_transfer.conf
+exec sudo -n -u "$WWW_USER" /usr/local/libexec/sd_transfer_www "$1"

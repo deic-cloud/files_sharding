@@ -93,6 +93,58 @@ Cluster-wide facts about accounts, kept on the master; silos ask the master over
 
 With the OpenID Connect provider app (`oidc`, H2CK) enabled on the master, services can log people in with their ScienceData accounts. `internal/oidc/clients` (POST name, redirect_uri, gid) creates a confidential client with that one redirect URI, restricted to the group `gid` - the provider's own check: only members get a token; `internal/oidc/clients/delete` (POST client_id) removes it. Both shared-secret, master only. The answer carries the client's id and secret and the provider's addresses (issuer = the master). Used by user_pods for group pods (Overleaf). The provider has no API for other apps, so its entity classes are used directly (guarded; checked against oidc 2.6.x). Set `oidc allow_user_settings=no`, or users are asked to consent for each pod. Its authorize/consent pages are master-served (RedirectMiddleware::isMasterServedPath).
 
+## SSH access: rsync, scp and sftp to one's files (`ssh/`)
+
+Users copy files to and from their own files with rsync, scp (SFTP mode, the default since OpenSSH 9)
+and sftp, directly on their **home server**: at disk speed, with rsync's delta transfer, and Nextcloud
+up to date as soon as a transfer ends (sizes, etags - parent folders included - so sync clients see it).
+
+**How it works.** Everyone logs in as one account, `data`; the key decides who it is. The key is the
+one users get with their personal certificate (Settings -> *Access & certificates*, *Download SSH key*). SSH access is
+**opt-in per user**: off until the user enters the addresses they connect from (same page,
+*SSH access (rsync, scp, sftp)*), so a key that ends up in the wrong place is useless elsewhere.
+
+1. `CertificateService` keeps an index, `<datadirectory>/.files_sharding_ssh_keys`: one line
+   `<uid> <ssh-rsa key> <addresses>` per user with a certificate and SSH addresses (generate/delete
+   certificate and the setting update it; `occ files_sharding:ssh-keys` rebuilds it).
+2. sshd's `AuthorizedKeysCommand` (`sd_ssh_keys`, run as the web server's user) finds the user by the
+   key and returns `from="<addresses>",restrict,command="sd_transfer <uid>"`: sshd itself refuses other
+   addresses, shells, terminals and forwarding.
+3. `sd_transfer` hands over to the web server's user (sudo, this command only), `sd_transfer_www` serves
+   the session confined to `<datadirectory>/<uid>/files`:
+   - `rsync --server ...` -> `rrsync -munge -no-lock` (rsync's restricted mode; symlinks defused);
+   - SFTP (scp, sftp, file managers) -> `rclone serve sftp --stdio` (local disk; cannot leave the folder);
+   - `scp -O` (old protocol) and anything else -> refused with a short message.
+4. Afterwards every folder whose inode changed during the session (new, overwritten, renamed, deleted
+   entries - also where rsync keeps the source's modification times) gets a shallow `files:scan`;
+   symbolic links created by the session are removed (Nextcloud has no use for them).
+
+**Limits (tell users):** no quota check during the transfer; overwrites make no versions and deletions
+skip the trash bin; no locking against simultaneous edits in the web interface; only one's own files
+(not shares with you, not grant folders); one's home server only.
+
+**Requirements:** OpenSSH, rsync with `rrsync` (and python3), rclone, sudo. FreeBSD's rsync package
+has no `rrsync`: take `support/rrsync` from rsync's source for the installed version and set its
+`RSYNC = '/usr/local/bin/rsync'`; install it as `/usr/local/bin/rrsync`.
+
+**Installation** (as root, on each node that is a home server):
+
+```sh
+cd /usr/local/www/nextcloud/apps/files_sharding/ssh      # or the app's path on Linux
+./install.sh          # scripts -> /usr/local/libexec (root-owned: sshd demands it), sd_transfer.conf,
+                      # sudo rule, account 'data', log /var/log/sd_transfer.log
+```
+
+Then sshd: append `ssh/sshd_config.add` (the `Match User data` block) to `sshd_config`. If
+`hosts.allow` limits sshd to admin networks, move that check into sshd as the file's example shows
+(`Match User *,!data ... DenyUsers *`, `UseDNS yes` at the TOP for host names) and put
+`sshd : ALL : allow` first in `hosts.allow`. Check with `sshd -t` and, before reloading,
+`sshd -T -C user=root,host=<name>,addr=<address>` for the admins' and other addresses; reload with a way
+back (keep a session open). Finally `sudo -u www php occ files_sharding:ssh-keys`.
+
+Paths are in `/usr/local/etc/sd_transfer.conf` (examples: `ssh/sd_transfer.conf.freebsd`, `.linux`).
+Log: `/var/log/sd_transfer.log` (session, command, folders rescanned, refusals).
+
 ## Health check
 
     sudo -u www php occ files_sharding:check [--users] [--quiet-ok]

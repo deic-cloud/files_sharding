@@ -1,0 +1,3 @@
+# sudoers.d/sd_transfer (FreeBSD: /usr/local/etc/sudoers.d, Linux: /etc/sudoers.d): the login account may only start the transfer as the data's owner
+Defaults:data env_keep += "SSH_ORIGINAL_COMMAND SSH_CLIENT", !requiretty
+data ALL=(www) NOPASSWD: /usr/local/libexec/sd_transfer_www

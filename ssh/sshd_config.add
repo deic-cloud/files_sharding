@@ -1,0 +1,24 @@
+
+# ── SSH access to one's files (rsync, scp, sftp) - files_sharding/ssh ──
+# Append to sshd_config (Match blocks must come last). One sshd serves admins and users: the
+# users' login is the account 'data'; the key decides who it is (sd_ssh_keys) and from where (the
+# user's own address list, passed to sshd as from="...").
+#
+# If hosts.allow restricts sshd to admin networks, that check must move here, because 'data' must be
+# reachable from anywhere: put 'sshd : ALL : allow' first in hosts.allow, and keep everyone except
+# 'data' to the admin networks with a block like this (an example - use your own networks; host
+# names need 'UseDNS yes' at the TOP of sshd_config, as sshd uses the first value of a setting):
+#
+# Match User *,!data Host *,!*.example.org Address *,!10.0.0.0/24,!192.0.2.0/24
+# 	DenyUsers *
+#
+Match User data
+	AuthorizedKeysFile none
+	AuthorizedKeysCommand /usr/local/libexec/sd_ssh_keys %u %t %k
+	AuthorizedKeysCommandUser www
+	AuthenticationMethods publickey
+	PasswordAuthentication no
+	KbdInteractiveAuthentication no
+	DisableForwarding yes
+	PermitTTY no
+	PermitUserRC no

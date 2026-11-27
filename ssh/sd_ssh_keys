@@ -1,0 +1,18 @@
+#!/bin/sh
+#
+# sd_ssh_keys - sshd AuthorizedKeysCommand for the SSH login to one's files (rsync, scp, sftp).
+#   AuthorizedKeysCommand /usr/local/libexec/sd_ssh_keys %u %t %k   (AuthorizedKeysCommandUser www)
+# Everyone logs in as one account ($LOGIN_USER); the key decides who it is: it is looked up in the
+# index files_sharding keeps of the users' certificate keys (<datadir>/.files_sharding_ssh_keys),
+# and returned with the user's allowed addresses and a forced command naming that user.
+. /usr/local/etc/sd_transfer.conf
+[ "$1" = "$LOGIN_USER" ] || exit 0
+[ "$2" = ssh-rsa ] || exit 0
+case "$3" in ""|*[!A-Za-z0-9+/=]*) exit 0 ;; esac
+# index line: "<uid> <key> <addresses>" - only users who allowed SSH access (opt-in) are listed;
+# the addresses go to sshd as from="...", so the key works only from there
+line=$(awk -v k="$3" '$2 == k { print $1, $3; exit }' "$DATADIR/.files_sharding_ssh_keys" 2>/dev/null)
+uid=${line%% *}; from=${line#* }
+case "$uid" in ""|.*|*[!A-Za-z0-9@._+-]*) exit 0 ;; esac
+case "$from" in ""|"$line"|*[!0-9A-Fa-f.:/,]*) exit 0 ;; esac
+echo "from=\"$from\",restrict,command=\"/usr/local/libexec/sd_transfer $uid\" ssh-rsa $3"
