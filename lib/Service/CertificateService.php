@@ -86,6 +86,7 @@ class CertificateService {
 			return false;
 		}
 		file_put_contents($dir . '/usercert.pem', $certPem);
+		$this->updateSshKeyIndex($userId);
 
 		$dn = "/CN={$userId}/O={$org}";
 		// Auto-register the certificate subject for X.509 authentication so the
@@ -283,15 +284,84 @@ class CertificateService {
 	public function getSshPublicKey(string $userId, string $comment = ''): string {
 		$pem = $this->getKeyPem($userId);
 		$key = $pem !== '' ? openssl_pkey_get_private($pem) : false;
-		$d = $key !== false ? openssl_pkey_get_details($key) : false;
+		$blob = $key !== false ? self::sshRsaBlob($key) : '';
+		return $blob === '' ? '' : 'ssh-rsa ' . base64_encode($blob) . ($comment !== '' ? ' ' . $comment : '') . "\n";
+	}
+
+	/** The OpenSSH wire form of an RSA key (public part), or '' for other keys. */
+	private static function sshRsaBlob(mixed $key): string {
+		$d = openssl_pkey_get_details($key);
 		if (!is_array($d) || ($d['type'] ?? null) !== OPENSSL_KEYTYPE_RSA) {
 			return '';
 		}
 		$str = static fn (string $s): string => pack('N', strlen($s)) . $s;
 		// SSH mpint: big-endian, with a leading zero byte when the top bit is set.
 		$mpint = static fn (string $b): string => $str((ord($b[0]) & 0x80) ? "\0" . $b : $b);
-		$blob = $str('ssh-rsa') . $mpint($d['rsa']['e']) . $mpint($d['rsa']['n']);
-		return 'ssh-rsa ' . base64_encode($blob) . ($comment !== '' ? ' ' . $comment : '') . "\n";
+		return $str('ssh-rsa') . $mpint($d['rsa']['e']) . $mpint($d['rsa']['n']);
+	}
+
+	/**
+	 * The user's SSH public key (base64 of the ssh-rsa blob) read from the CERTIFICATE - no
+	 * passphrase needed, so it also works where the instance secret cannot open the key.
+	 */
+	public function sshPublicKeyFromCert(string $userId): string {
+		$certPem = $this->getCertPem($userId);
+		$pub = $certPem !== '' ? openssl_pkey_get_public($certPem) : false;
+		$blob = $pub !== false ? self::sshRsaBlob($pub) : '';
+		return $blob === '' ? '' : base64_encode($blob);
+	}
+
+	/**
+	 * Index of the users' SSH keys for the SSH login on this node (rsync/scp/sftp to one's
+	 * files): <datadirectory>/.files_sharding_ssh_keys, one line "<uid> <base64 ssh-rsa key>".
+	 * sshd's AuthorizedKeysCommand finds the user by the key presented. Kept by
+	 * generateCertificate/deleteCertificate; rebuilt by occ files_sharding:ssh-keys.
+	 */
+	public function sshKeyIndexPath(): string {
+		return rtrim($this->config->getSystemValueString('datadirectory', ''), '/') . '/.files_sharding_ssh_keys';
+	}
+
+	/** Rewrite the user's line in the index (removed when the user has no certificate). */
+	public function updateSshKeyIndex(string $userId): bool {
+		$path = $this->sshKeyIndexPath();
+		$fh = @fopen($path, 'c+');
+		if ($fh === false) {
+			$this->logger->error("files_sharding: cannot open the SSH key index {$path}");
+			return false;
+		}
+		flock($fh, LOCK_EX);
+		$lines = array_filter(explode("\n", (string)stream_get_contents($fh)),
+			static fn (string $l): bool => $l !== '' && strtok($l, ' ') !== $userId);
+		$key = $this->sshPublicKeyFromCert($userId);
+		if ($key !== '') {
+			$lines[] = $userId . ' ' . $key;
+		}
+		ftruncate($fh, 0);
+		rewind($fh);
+		fwrite($fh, implode("\n", $lines) . ($lines === [] ? '' : "\n"));
+		fflush($fh);
+		flock($fh, LOCK_UN);
+		fclose($fh);
+		@chmod($path, 0644);
+		return true;
+	}
+
+	/** Rebuild the whole index from the certificates in the data directory. Returns the number of keys. */
+	public function rebuildSshKeyIndex(): int {
+		$dataDir = rtrim($this->config->getSystemValueString('datadirectory', ''), '/');
+		$lines = [];
+		foreach (glob($dataDir . '/*/files_sharding_ssl/usercert.pem') ?: [] as $cert) {
+			$userId = basename(dirname($cert, 2));
+			$key = $this->sshPublicKeyFromCert($userId);
+			if ($key !== '') {
+				$lines[] = $userId . ' ' . $key;
+			}
+		}
+		$tmp = $this->sshKeyIndexPath() . '.tmp';
+		file_put_contents($tmp, implode("\n", $lines) . ($lines === [] ? '' : "\n"));
+		@chmod($tmp, 0644);
+		rename($tmp, $this->sshKeyIndexPath());
+		return count($lines);
 	}
 
 	/** Returns the certificate as PEM, or empty string if none exists. */
@@ -324,6 +394,7 @@ class CertificateService {
 				$found = true;
 			}
 		}
+		$this->updateSshKeyIndex($userId);
 		return $found;
 	}
 

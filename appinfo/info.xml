@@ -25,6 +25,7 @@
 		<command>OCA\FilesSharding\Command\AddServer</command>
 		<command>OCA\FilesSharding\Command\DeleteServer</command>
 		<command>OCA\FilesSharding\Command\ListServers</command>
+		<command>OCA\FilesSharding\Command\SshKeys</command>
 		<command>OCA\FilesSharding\Command\ListUsers</command>
 		<command>OCA\FilesSharding\Command\AssignUser</command>
 		<command>OCA\FilesSharding\Command\AutoAssignUser</command>
