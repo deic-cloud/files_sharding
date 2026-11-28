@@ -654,9 +654,13 @@ class ApiController extends OCSController {
 	#[NoAdminRequired]
 	public function getSshAccess(): DataResponse {
 		$userId = $this->currentUserId();
+		$valid = $this->certificateService->certValidity($userId);
 		return new DataResponse([
 			'allowed_from' => $this->certificateService->getSshAllowedFrom($userId),
 			'has_key'      => $this->certificateService->sshPublicKeyFromCert($userId) !== '',
+			// SSH access lasts as long as the certificate
+			'expires'      => $valid !== null ? date('Y-m-d', $valid[1]) : '',
+			'expired'      => $valid !== null && time() > $valid[1],
 		]);
 	}
 

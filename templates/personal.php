@@ -62,11 +62,13 @@ Use it for passwordless WebDAV login (add its DN above) or HTTPS client authenti
 <p class="settings-hint">Copy files to and from your files with rsync, scp or sftp, using the SSH key of
 your personal certificate (<em>Download SSH key</em> above). SSH access is off until you enter the
 addresses you will connect from, e.g. your institution's network - a key that ends up in the wrong
-place is then of no use elsewhere. <code>0.0.0.0/0</code> allows any address (not recommended).</p>
+place is then of no use elsewhere. <code>0.0.0.0/0</code> allows any address (not recommended).
+SSH access lasts as long as your certificate; to replace a key, delete the certificate and generate a new one.</p>
 <div id="fsh-ssh-nokey" class="settings-hint" style="display:none">Generate a personal certificate first: SSH access uses its key.</div>
 <form id="fsh-ssh-form" style="display:flex;gap:.5em;align-items:flex-end;flex-wrap:wrap;margin-bottom:.6em">
  <label>Allowed from (IP addresses or ranges, comma-separated)<br>
   <input type="text" id="fsh-ssh-from" placeholder="192.38.64.0/18, 130.225.0.0/16" style="width:420px"></label>
+ <button type="button" id="fsh-ssh-myip" data-client-ip="<?php p($_['client_ip'] ?? ''); ?>" title="Add the address you are connecting from now">+ My IP</button>
  <button type="submit" class="primary">Save</button>
 </form>
 <div id="fsh-ssh-usage" class="settings-hint" style="display:none"></div>

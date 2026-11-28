@@ -383,10 +383,31 @@ class CertificateService {
 		return true;
 	}
 
-	/** The user's index line, or '' (no certificate, or SSH access not allowed from anywhere). */
+	/**
+	 * The certificate's validity as [validFrom, validTo] (Unix times), or null without a certificate.
+	 * SSH access lasts as long as the certificate: an expired one drops out of the key index
+	 * (SshKeyIndexJob, hourly); renewing it (same key) brings access back.
+	 */
+	public function certValidity(string $userId): ?array {
+		$certPem = $this->getCertPem($userId);
+		$info = $certPem !== '' ? openssl_x509_parse($certPem) : false;
+		if (!is_array($info)) {
+			return null;
+		}
+		return [(int)($info['validFrom_time_t'] ?? 0), (int)($info['validTo_time_t'] ?? 0)];
+	}
+
+	/** The user's index line, or '' (no valid certificate, or SSH access not allowed from anywhere). */
 	private function sshIndexLine(string $userId): string {
 		$from = $this->getSshAllowedFrom($userId);
-		$key = $from !== '' ? $this->sshPublicKeyFromCert($userId) : '';
+		if ($from === '') {
+			return '';
+		}
+		$valid = $this->certValidity($userId);
+		if ($valid === null || time() < $valid[0] || time() > $valid[1]) {
+			return '';
+		}
+		$key = $this->sshPublicKeyFromCert($userId);
 		return $key === '' ? '' : $userId . ' ' . $key . ' ' . $from;
 	}
 
