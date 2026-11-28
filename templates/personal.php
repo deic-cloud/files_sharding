@@ -27,6 +27,7 @@ WebDAV programs; SSH access (rsync, scp, sftp) has its own setting below.</p>
 <form id="fsh-folder-form" style="display:flex;gap:.5em;align-items:flex-end;flex-wrap:wrap;margin-bottom:1.5em">
  <label>Folder path<br><input type="text" id="fsh-f-folder" placeholder="/Documents" style="width:180px"></label>
  <label>Allowed from<br><input type="text" id="fsh-f-from" placeholder="10.0.0.0/8, 192.168.1.0/24" style="width:260px"></label>
+ <button type="button" class="fsh-myip" data-target="fsh-f-from" data-client-ip="<?php p($_['client_ip'] ?? ''); ?>" title="Add the address you are connecting from now">+ My IP</button>
  <label style="display:flex;align-items:center;gap:.4em;min-height:var(--default-clickable-area,44px)"><input type="checkbox" id="fsh-f-hide" style="margin:0"> Hide from sync clients</label>
  <button type="submit" class="primary">Add rule</button>
 </form>
@@ -68,7 +69,7 @@ SSH access lasts as long as your certificate; to replace a key, delete the certi
 <form id="fsh-ssh-form" style="display:flex;gap:.5em;align-items:flex-end;flex-wrap:wrap;margin-bottom:.6em">
  <label>Allowed from (IP addresses or ranges, comma-separated)<br>
   <input type="text" id="fsh-ssh-from" placeholder="192.38.64.0/18, 130.225.0.0/16" style="width:420px"></label>
- <button type="button" id="fsh-ssh-myip" data-client-ip="<?php p($_['client_ip'] ?? ''); ?>" title="Add the address you are connecting from now">+ My IP</button>
+ <button type="button" id="fsh-ssh-myip" class="fsh-myip" data-target="fsh-ssh-from" data-client-ip="<?php p($_['client_ip'] ?? ''); ?>" title="Add the address you are connecting from now">+ My IP</button>
  <button type="submit" class="primary">Save</button>
 </form>
 <div id="fsh-ssh-usage" class="settings-hint" style="display:none"></div>

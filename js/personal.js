@@ -218,17 +218,18 @@ async function loadSsh() {
   renderSsh(d.ocs?.data || null);
 }
 
-// "+ My IP": add the address this browser comes from (not saved until Save)
-document.getElementById('fsh-ssh-myip').addEventListener('click', function() {
+// "+ My IP" (folder rules, SSH access): add the address this browser comes from to the field
+// named by data-target - not saved until the form is submitted
+document.querySelectorAll('.fsh-myip').forEach((btn) => btn.addEventListener('click', function() {
   const ip = this.dataset.clientIp || '';
-  const input = document.getElementById('fsh-ssh-from');
+  const input = document.getElementById(this.dataset.target);
   const list = input.value.split(',').map((x) => x.trim()).filter(Boolean);
   if (ip !== '' && !list.some((x) => x === ip || x.split('/')[0] === ip)) {
     list.push(ip);
     input.value = list.join(', ');
   }
   input.focus();
-});
+}));
 
 document.getElementById('fsh-ssh-form').addEventListener('submit', async (ev) => {
   ev.preventDefault();
