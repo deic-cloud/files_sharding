@@ -476,10 +476,14 @@ class ShardingService {
 		return $this->folderMapper->insert($f);
 	}
 
-	public function updateFolder(int $id, ?string $onlyFrom = null, ?bool $hideFromClients = null): bool {
+	/** Only the rule's own user may change it (false = no such rule of $userId's). */
+	public function updateFolder(string $userId, int $id, ?string $onlyFrom = null, ?bool $hideFromClients = null): bool {
 		try {
 			$f = $this->folderMapper->findById($id);
 		} catch (DoesNotExistException) {
+			return false;
+		}
+		if ($userId === '' || $f->getUserId() !== $userId) {
 			return false;
 		}
 		if ($onlyFrom !== null) {
@@ -492,10 +496,14 @@ class ShardingService {
 		return true;
 	}
 
-	public function deleteFolder(int $id): bool {
+	/** Only the rule's own user may delete it (false = no such rule of $userId's). */
+	public function deleteFolder(string $userId, int $id): bool {
 		try {
 			$f = $this->folderMapper->findById($id);
 		} catch (DoesNotExistException) {
+			return false;
+		}
+		if ($userId === '' || $f->getUserId() !== $userId) {
 			return false;
 		}
 		$this->folderMapper->delete($f);

@@ -638,13 +638,13 @@ class ApiController extends OCSController {
 
 	#[NoAdminRequired]
 	public function updateFolder(int $id, ?string $onlyFrom = null, ?bool $hideFromClients = null): DataResponse {
-		$ok = $this->shardingService->updateFolder($id, $onlyFrom, $hideFromClients);
+		$ok = $this->shardingService->updateFolder($this->currentUserId(), $id, $onlyFrom, $hideFromClients);
 		return $ok ? new DataResponse(['success' => true]) : new DataResponse(['message' => 'Folder rule not found'], 404);
 	}
 
 	#[NoAdminRequired]
 	public function deleteFolder(int $id): DataResponse {
-		$ok = $this->shardingService->deleteFolder($id);
+		$ok = $this->shardingService->deleteFolder($this->currentUserId(), $id);
 		return $ok ? new DataResponse(['success' => true]) : new DataResponse(['message' => 'Folder rule not found'], 404);
 	}
 
