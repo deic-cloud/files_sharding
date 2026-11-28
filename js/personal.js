@@ -202,11 +202,11 @@ function renderSsh(d) {
   const host = 'data@' + window.location.hostname;
   if (d.expired) {
     usage.innerHTML = '<p style="color:var(--color-error-text,#8A0000)">Your certificate expired on ' + e(d.expires)
-      + ': SSH access is off until you generate it again (same key).</p>';
+      + '. SSH access is off until you renew it.</p>';
     usage.style.display = '';
     return;
   }
-  usage.innerHTML = '<p>On for: <code>' + e(from) + '</code>, until your certificate expires on ' + e(d.expires) + '. Log in as <code>' + e(host) + '</code> with your key, e.g.:</p>'
+  usage.innerHTML = '<p>On until ' + e(d.expires) + ' (certificate expiry). Log in as <code>' + e(host) + '</code>, e.g.:</p>'
     + '<pre>rsync -av -e "ssh -i id_rsa" results/ ' + e(host) + ':results/\n'
     + 'scp -i id_rsa data.tar ' + e(host) + ':\n'
     + 'sftp -i id_rsa ' + e(host) + '</pre>';

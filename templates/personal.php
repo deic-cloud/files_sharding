@@ -8,9 +8,8 @@ $sudoInitiateUrl = $_['sudo_initiate_url'] ?? '';
 <div id="fsh-personal" class="section">
 <!-- ── Folder visibility rules ─────────────────────────────────────── -->
 <h3>Folder visibility rules</h3>
-<p class="settings-hint">Restrict access to specific folders based on client IP address or client type.
-Leave <em>Allowed from</em> empty to allow from any IP. These rules apply to sync clients and other
-WebDAV programs; SSH access (rsync, scp, sftp) has its own setting below.</p>
+<p class="settings-hint">Restrict access to folders by client address or client type. Leave <em>Allowed from</em>
+empty to allow any address. The rules apply to sync clients and WebDAV, not to SSH access (below).</p>
 
 <table id="fsh-folders" style="width:100%;border-collapse:collapse;margin-bottom:.8em">
  <thead>
@@ -60,12 +59,12 @@ Use it for passwordless WebDAV login (add its DN above) or HTTPS client authenti
 
 <!-- ── SSH access: rsync, scp, sftp ─────────────────────────────────── -->
 <h3 id="ssh-access">SSH access (rsync, scp, sftp)</h3>
-<p class="settings-hint">Copy files to and from your files with rsync, scp or sftp, using the SSH key of
-your personal certificate (<em>Download SSH key</em> above). SSH access is off until you enter the
-addresses you will connect from, e.g. your institution's network - a key that ends up in the wrong
-place is then of no use elsewhere. <code>0.0.0.0/0</code> allows any address (not recommended).
-SSH access lasts as long as your certificate; to replace a key, delete the certificate and generate a new one.</p>
-<div id="fsh-ssh-nokey" class="settings-hint" style="display:none">Generate a personal certificate first: SSH access uses its key.</div>
+<p class="settings-hint">You can copy to and from your files with rsync, scp or sftp, using the SSH key of
+your personal certificate (see above). SSH access is off until you enter allowed addresses below.
+<code>0.0.0.0/0</code> allows any address (not recommended). SSH access lasts as long as your certificate.
+To invalidate your SSH key, delete your personal certificate. To replace your key, delete your certificate
+and generate a new one.</p>
+<div id="fsh-ssh-nokey" class="settings-hint" style="display:none">SSH access needs a personal certificate (above).</div>
 <form id="fsh-ssh-form" style="display:flex;gap:.5em;align-items:flex-end;flex-wrap:wrap;margin-bottom:.6em">
  <label>Allowed from (IP addresses or ranges, comma-separated)<br>
   <input type="text" id="fsh-ssh-from" placeholder="192.38.64.0/18, 130.225.0.0/16" style="width:420px"></label>
