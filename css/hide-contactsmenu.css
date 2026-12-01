@@ -1,0 +1,2 @@
+/* files_sharding_hide_contactsmenu: no user-directory dropdown in the header (HideContactsMenuListener) */
+#contactsmenu { display: none !important; }
