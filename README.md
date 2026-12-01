@@ -123,9 +123,16 @@ one users get with their personal certificate (Settings -> *Access & certificate
 skip the trash bin; no locking against simultaneous edits in the web interface; only one's own files
 (not shares with you, not grant folders); one's home server only.
 
-**Requirements:** OpenSSH, rsync with `rrsync` (and python3), rclone, sudo. FreeBSD's rsync package
-has no `rrsync`: take `support/rrsync` from rsync's source for the installed version and set its
-`RSYNC = '/usr/local/bin/rsync'`; install it as `/usr/local/bin/rrsync`.
+**Requirements:** OpenSSH, rsync, python3, rclone, sudo:
+
+```sh
+pkg install rsync python3 rclone sudo          # FreeBSD
+apt install rsync python3 rclone sudo          # Debian/Ubuntu (their rsync package includes rrsync)
+```
+
+`rrsync` (rsync's restricted mode) is used from the system if it has it; otherwise `install.sh` installs
+the copy bundled in `ssh/rrsync` (rsync 3.4.4's `support/rrsync`, GPL-3.0-or-later) pointed at the
+local rsync.
 
 **Installation** (as root, on each node that is a home server):
 
@@ -144,6 +151,19 @@ back (keep a session open). Finally `sudo -u www php occ files_sharding:ssh-keys
 
 Paths are in `/usr/local/etc/sd_transfer.conf` (examples: `ssh/sd_transfer.conf.freebsd`, `.linux`).
 Log: `/var/log/sd_transfer.log` (session, command, folders rescanned, refusals).
+
+**Expiry.** Access lasts as long as the user's certificate: the index leaves out expired certificates,
+and the hourly background job `SshKeyIndexJob` rebuilds it, so access ends within an hour of expiry.
+Renewing keeps the key; deleting the certificate removes the key at once.
+
+**Published datasets.** SSH sessions write on the disk past Nextcloud, so Nextcloud's read-only rule for
+frozen (published) datasets does not stop them. files_picocms makes them immutable on disk - see its
+README, "Frozen datasets on disk".
+
+**Removal:** delete the `Match User data` block from `sshd_config` (and restore `hosts.allow` if you moved
+its admin check into sshd), reload sshd; remove `/usr/local/libexec/sd_*`, the sudo rule
+(`sudoers.d/sd_transfer`), `/usr/local/etc/sd_transfer.conf`, the account `data`, and the index
+`<datadirectory>/.files_sharding_ssh_keys`.
 
 ## Health check
 

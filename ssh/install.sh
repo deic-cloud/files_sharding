@@ -5,7 +5,7 @@
 # (root-owned: sshd refuses an AuthorizedKeysCommand in a directory others can write to - the app
 # directory belongs to the web server), sd_transfer.conf, the sudo rule, the account 'data' and the
 # log file. It does NOT change sshd_config or hosts.allow - see README.md, "SSH access".
-# Needs: rsync with rrsync (and python3), rclone, sudo. Re-running is harmless.
+# Needs: rsync, python3, rclone, sudo (rrsync: the system's, else the bundled ./rrsync). Re-running is harmless.
 set -e
 cd "$(dirname "$0")"
 case "$(uname -s)" in
@@ -14,8 +14,14 @@ case "$(uname -s)" in
 	*) echo "unsupported system"; exit 1 ;;
 esac
 . ./$conf
+# rrsync: the system's own if it has one (Debian/Ubuntu), else the bundled copy, pointed at the local rsync
+if [ ! -x "$RRSYNC" ]; then
+	rsync_bin="$(command -v rsync)" || { echo "missing: rsync - see README.md"; exit 1; }
+	sed "s|^RSYNC = .*|RSYNC = '$rsync_bin'|" rrsync > "$RRSYNC.tmp" && chmod 755 "$RRSYNC.tmp" && mv "$RRSYNC.tmp" "$RRSYNC"
+	echo "installed the bundled rrsync as $RRSYNC (RSYNC = $rsync_bin)"
+fi
 for b in "$RRSYNC" "$RCLONE" "$(command -v sudo)" "$(command -v python3)"; do
-	[ -x "$b" ] || { echo "missing: $b - see README.md (rrsync: from rsync's source, support/rrsync)"; exit 1; }
+	[ -x "$b" ] || { echo "missing: $b - see README.md, SSH access, Requirements"; exit 1; }
 done
 mkdir -p /usr/local/libexec /usr/local/etc "$sudoersd"
 install -o root -g $group -m 755 sd_ssh_keys sd_transfer sd_transfer_www /usr/local/libexec/
