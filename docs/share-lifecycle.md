@@ -68,8 +68,9 @@ places that must agree:
 
 - **Recipient side is self-healing.** `ShareSyncService::syncForUser` pulls the
   master's authoritative list and both inserts missing mirrors **and prunes any
-  local mirror the master no longer lists**. It runs on login, on every
-  Files-page load, and on master push. A leaked mirror on a *silo* is swept the
+  local mirror the master no longer lists**. It runs on interactive login, on
+  every Files-page load, and on master push. (Not on the per-request "logins" of
+  WebDAV/OCS clients: those get new shares from the master's push.) A leaked mirror on a *silo* is swept the
   next time that user opens Files.
 
 - **Master authority is the risk, now backstopped.** The master's rows [2] were
@@ -153,7 +154,7 @@ clients, so they see own files only — consistent with the old service.
   `oc_filecache` entries as harmless orphans (no mount → not scanned). Known
   cleanup gap, tracked in BACKLOG; the null-user guard means they can't crash cron.
 - **Delivery latency.** Cross-silo members see a new share within ≤ the sync
-  cadence (login / Files-load / master push); same-silo members are instant.
+  cadence (interactive login / Files-load / master push); same-silo members are instant.
 - **Master-down.** Fan-out delivery and the reconcile pause while the master is
   down; existing mirrors keep working (local), so reads survive a master blip —
   a modest advantage over the fully-centralized model.
