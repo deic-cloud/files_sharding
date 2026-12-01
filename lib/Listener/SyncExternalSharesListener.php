@@ -31,9 +31,15 @@ use Psr\Log\LoggerInterface;
  * Also makes silo migrations transparent: after a move, the next load pulls all
  * the user's shares.
  *
+ * At most once per request and user: the login request and the Files page each fire
+ * more than one of these events, and every sync is a call to the master.
+ *
  * @implements IEventListener<UserLoggedInEvent|UserLoggedInWithCookieEvent|LoadAdditionalScriptsEvent>
  */
 class SyncExternalSharesListener implements IEventListener {
+	/** @var array<string, true> users already synced in this request */
+	private static array $synced = [];
+
 	public function __construct(
 		private ShardingService  $shardingService,
 		private ShareSyncService $syncService,
@@ -50,7 +56,7 @@ class SyncExternalSharesListener implements IEventListener {
 		} else {
 			return;
 		}
-		if ($userId === '') {
+		if ($userId === '' || isset(self::$synced[$userId])) {
 			return;
 		}
 		if ($this->shardingService->isMaster()) {
@@ -60,6 +66,7 @@ class SyncExternalSharesListener implements IEventListener {
 			return;
 		}
 
+		self::$synced[$userId] = true;
 		$inserted = $this->syncService->syncForUser($userId);
 
 		if ($inserted > 0) {
