@@ -12,8 +12,10 @@
 # Afterwards: every directory that gained, lost or renamed entries, and the directory of every file
 # written in place, changed its inode (ctime) during the session - even where rsync keeps the source's
 # modification times. Those directories get a shallow files:scan, so sizes and etags are right at once.
+# Before that, file names are checked (files_sharding:check-names).
 . /usr/local/etc/sd_transfer.conf
 set -f
+cd / || exit 1	# the inherited directory may be unreadable for this user; FreeBSD's find -delete needs it
 uid=$1
 src=${SSH_CLIENT%% *}
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') [$uid $src] $*" >> "$LOG"; }
@@ -43,6 +45,13 @@ esac
 # Nextcloud has no use for symbolic links (rsync stores them defused, -munge): remove the session's
 links=$(find "$root" -type l -cnewer "$marker" -print -delete 2>/dev/null | wc -l | tr -d ' ')
 [ "$links" = 0 ] || log "removed $links symbolic link(s)"
+# Names: decomposed Unicode (macOS) renamed to the composed form; names Nextcloud refuses reported
+bad=$(find "$root" -cnewer "$marker" -print0 2>/dev/null | "$PHP" "$OCC" files_sharding:check-names 2>/dev/null)
+if [ -n "$bad" ]; then
+	echo "Not shown in the web interface (file name not allowed there) - rename these:" >&2
+	echo "$bad" | sed "s|^$root/|  |" >&2
+	log "names not allowed: $(echo "$bad" | wc -l | tr -d ' ')"
+fi
 dirs=$( { find "$root" -cnewer "$marker" -type d -print; find "$root" -cnewer "$marker" ! -type d -exec dirname {} \; ; } 2>/dev/null | sort -u )
 rm -f "$marker"
 n=0
