@@ -14,6 +14,7 @@ use OCP\Federation\ICloudIdManager;
 use OCP\Files\Cache\IScanner;
 use OCP\Http\Client\IClientService;
 use OCP\IDBConnection;
+use OCP\IUserManager;
 use OCP\IUserSession;
 use OCP\Server;
 use OCP\Share\IShare;
@@ -48,6 +49,7 @@ class ExternalShareScanWarmer implements IEventListener {
 	public function __construct(
 		private IDBConnection   $db,
 		private IUserSession    $userSession,
+		private IUserManager    $userManager,
 		private ICloudIdManager $cloudIdManager,
 		private LoggerInterface $logger,
 	) {
@@ -63,15 +65,15 @@ class ExternalShareScanWarmer implements IEventListener {
 		// with NO session. Peer-silo shares auto-accept, so keying off the session
 		// (as before) missed exactly the case that needs warming. Key off the
 		// event's remote instead: the storage we build below is keyed by
-		// shared::md5(token@remote) and needs only the share row, not the
-		// recipient user, so no session is required.
+		// shared::md5(token@remote) from the share row (incl. its recipient), so
+		// no session is required.
 		$remote = $event->getRemote();
 		if ($remote === '') {
 			return;
 		}
 
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('share_token', 'password', 'mountpoint', 'owner')
+		$qb->select('share_token', 'password', 'mountpoint', 'owner', 'user')
 			->from('share_external')
 			->where($qb->expr()->eq('remote', $qb->createNamedParameter($remote)))
 			->andWhere($qb->expr()->eq('accepted', $qb->createNamedParameter(IShare::STATUS_ACCEPTED, IQueryBuilder::PARAM_INT)));
@@ -94,6 +96,11 @@ class ExternalShareScanWarmer implements IEventListener {
 		$cursor->closeCursor();
 
 		foreach ($rows as $row) {
+			// The storage needs its recipient (required since NC 34.0.6).
+			$recipient = $this->userManager->get((string)$row['user']);
+			if ($recipient === null) {
+				continue;
+			}
 			try {
 				$cloudId = $this->cloudIdManager->getCloudId((string)$row['owner'], $remote);
 				$storage = new ExternalStorage([
@@ -103,6 +110,7 @@ class ExternalShareScanWarmer implements IEventListener {
 					'mountpoint'        => (string)$row['mountpoint'],
 					'token'             => (string)$row['share_token'],
 					'password'          => (string)($row['password'] ?? ''),
+					'recipient'         => $recipient,
 				]);
 				// Shallow scan of the root: one PROPFIND, enough to cache the
 				// mount root's permissions/mtime/size that RemoteController reads.
