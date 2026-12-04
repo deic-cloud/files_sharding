@@ -7,6 +7,8 @@
 # log file. It does NOT change sshd_config or hosts.allow - see README.md, "SSH access".
 # Needs: rsync, python3, rclone, sudo (rrsync: the system's, else the bundled ./rrsync). Re-running is harmless.
 set -e
+# Complete search path: at boot, PATH lacks /usr/local/sbin (visudo on FreeBSD).
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
 cd "$(dirname "$0")"
 case "$(uname -s)" in
 	FreeBSD) conf=sd_transfer.conf.freebsd; sudoersd=/usr/local/etc/sudoers.d; group=wheel ;;
