@@ -75,7 +75,7 @@ class InterServerClient {
 	 * GET $baseUrl/index.php/apps/$app/$path (plain, non-OCS endpoint).
 	 * Returns the decoded JSON body directly, without unwrapping an OCS envelope.
 	 */
-	public function getDirect(string $baseUrl, string $path, array $query = [], string $app = 'files_sharding'): ?array {
+	public function getDirect(string $baseUrl, string $path, array $query = [], string $app = 'files_sharding', int $timeout = 10): ?array {
 		if ($this->secret === '') {
 			$this->logger->error('files_sharding_shared_secret is not configured');
 			return null;
@@ -92,7 +92,7 @@ class InterServerClient {
 				'Accept'        => 'application/json',
 			],
 			'verify'  => $this->verifyFor($baseUrl),
-			'timeout' => 10,
+			'timeout' => $timeout,
 			// Inter-server calls target trusted registered nodes by their
 			// internal_url — usually a private IP (10.x). NC's IClient blocks
 			// local/private hosts by default (LocalServerException), silently
@@ -122,7 +122,7 @@ class InterServerClient {
 	 * POST $baseUrl/index.php/apps/$app/$path (plain, non-OCS endpoint).
 	 * Returns the decoded JSON body directly, without unwrapping an OCS envelope.
 	 */
-	public function postDirect(string $baseUrl, string $path, array $body = [], string $app = 'files_sharding'): ?array {
+	public function postDirect(string $baseUrl, string $path, array $body = [], string $app = 'files_sharding', int $timeout = 10): ?array {
 		if ($this->secret === '') {
 			$this->logger->error('files_sharding_shared_secret is not configured');
 			return null;
@@ -136,7 +136,7 @@ class InterServerClient {
 				'Accept'        => 'application/json',
 			],
 			'verify'  => $this->verifyFor($baseUrl),
-			'timeout' => 10,
+			'timeout' => $timeout,
 			// Inter-server calls target trusted registered nodes by their
 			// internal_url — usually a private IP (10.x). NC's IClient blocks
 			// local/private hosts by default (LocalServerException), silently
@@ -158,6 +158,33 @@ class InterServerClient {
 			return $data;
 		} catch (\Throwable $e) {
 			$this->logger->warning("files_sharding: POST {$url} failed: " . $e->getMessage());
+			return null;
+		}
+	}
+
+	/**
+	 * POST to a plain endpoint and return the response body as a stream (no timeout),
+	 * or null with the reason in $error.
+	 * @return resource|null
+	 */
+	public function postStream(string $baseUrl, string $path, array $body, ?string &$error = null) {
+		if ($this->secret === '') {
+			$error = 'files_sharding_shared_secret is not configured';
+			return null;
+		}
+		$url = rtrim($baseUrl, '/') . '/index.php/apps/files_sharding/' . ltrim($path, '/');
+		try {
+			$response = $this->clientService->newClient()->post($url, [
+				'headers'     => ['Authorization' => 'Bearer ' . $this->secret],
+				'verify'      => $this->verifyFor($baseUrl),
+				'timeout'     => 0,
+				'stream'      => true,
+				'form_params' => $body,
+				'nextcloud'   => ['allow_local_address' => true],
+			]);
+			return $response->getBody();
+		} catch (\Throwable $e) {
+			$error = $e->getMessage();
 			return null;
 		}
 	}

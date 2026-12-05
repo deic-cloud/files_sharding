@@ -56,6 +56,12 @@ return [
 		['name' => 'internal#updateUser',          'url' => '/internal/users/{userId}/update',          'verb' => 'POST'],
 		['name' => 'internal#setPasswordHash',     'url' => '/internal/users/{userId}/pwhash',          'verb' => 'POST'],
 		['name' => 'internal#deleteUser',          'url' => '/internal/users/{userId}/delete',          'verb' => 'POST'],
+		['name' => 'internal#moveList',            'url' => '/internal/move/{userId}/list',             'verb' => 'POST'],
+		['name' => 'internal#moveFetch',           'url' => '/internal/move/{userId}/fetch',            'verb' => 'POST'],
+		['name' => 'internal#moveExport',          'url' => '/internal/move/{userId}/export',           'verb' => 'POST'],
+		['name' => 'internal#moveRelease',         'url' => '/internal/move/{userId}/release',          'verb' => 'POST'],
+		['name' => 'internal#moveHome',            'url' => '/internal/move/{userId}/home',             'verb' => 'GET'],
+		['name' => 'internal#moveSetHome',         'url' => '/internal/move/{userId}/home',             'verb' => 'POST'],
 		// Certificate downloads (binary responses; session-authenticated)
 		['name' => 'x509#downloadCert',   'url' => '/x509/cert',   'verb' => 'GET'],
 		['name' => 'x509#downloadKey',    'url' => '/x509/key',    'verb' => 'GET'],

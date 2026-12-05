@@ -5,7 +5,7 @@
 	<name>Files Sharding</name>
 	<summary>Distribute users across a cluster of Nextcloud silos</summary>
 	<description>Manages a master + silo architecture: the master authenticates users and redirects them to their home silo. Each silo runs a full Nextcloud installation and can operate independently. Cross-silo sharing uses Nextcloud federation with stable user@master identities.</description>
-	<version>1.0.38</version>
+	<version>1.0.39</version>
 	<licence>agpl</licence>
 	<author mail="fror@dtu.dk">Frederik Orellana, DTU</author>
 	<namespace>FilesSharding</namespace>
@@ -35,6 +35,9 @@
 		<command>OCA\FilesSharding\Command\MigrateUsers</command>
 		<command>OCA\FilesSharding\Command\MigrateShares</command>
 		<command>OCA\FilesSharding\Command\MigratePlacement</command>
+		<command>OCA\FilesSharding\Command\MoveUser</command>
+		<command>OCA\FilesSharding\Command\PurgeMovedUser</command>
+		<command>OCA\FilesSharding\Command\UserMove</command>
 	</commands>
 	<background-jobs>
 		<job>OCA\FilesSharding\Job\ReportFreeSpaceJob</job>

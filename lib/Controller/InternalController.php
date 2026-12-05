@@ -47,6 +47,7 @@ class InternalController extends Controller {
 		private LinkLocator                       $links,
 		private \OCA\FilesSharding\Service\AccountPolicy $accountPolicy,
 		private \OCA\FilesSharding\Service\OidcClients $oidcClients,
+		private \OCA\FilesSharding\Service\UserMoveService $userMove,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -57,6 +58,98 @@ class InternalController extends Controller {
 			return new JSONResponse(['message' => 'Unauthorized'], 401);
 		}
 		return null;
+	}
+
+	// ── Moving a user to another home node (Command\MoveUser) ──────────────────
+
+	/** Old node: entries of the user's data folders (rawurlencoded relative paths in dirs[]). */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function moveList(string $userId, array $dirs = []): JSONResponse {
+		if ($err = $this->checkSecret()) return $err;
+		try {
+			return new JSONResponse(['dirs' => $this->userMove->listDirs($userId, $dirs)]);
+		} catch (\InvalidArgumentException $e) {
+			return new JSONResponse(['message' => $e->getMessage()], 400);
+		}
+	}
+
+	/** Old node: a tar stream of the files in 'paths' (rawurlencoded relative paths, one per line). */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function moveFetch(string $userId, string $paths = ''): \OCP\AppFramework\Http\Response {
+		if ($err = $this->checkSecret()) return $err;
+		@set_time_limit(0);
+		try {
+			$rels = array_map('rawurldecode', array_filter(explode("\n", $paths), 'strlen'));
+			$tar = $this->userMove->openTar($userId, $rels);
+		} catch (\Throwable $e) {
+			return new JSONResponse(['message' => $e->getMessage()], 400);
+		}
+		return new \OCP\AppFramework\Http\StreamResponse($tar, 200, ['Content-Type' => 'application/x-tar']);
+	}
+
+	/** Old node: every app's export of the user's state on this node. */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function moveExport(string $userId): JSONResponse {
+		if ($err = $this->checkSecret()) return $err;
+		@set_time_limit(0);
+		return new JSONResponse(['apps' => $this->userMove->exportAll($userId)]);
+	}
+
+	/** Old node, after the move: every app drops the user's state that would compete with the new node's. */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function moveRelease(string $userId): JSONResponse {
+		if ($err = $this->checkSecret()) return $err;
+		@set_time_limit(0);
+		return new JSONResponse(['apps' => $this->userMove->releaseAll($userId)]);
+	}
+
+	/** Master: the user's home node and account state. */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function moveHome(string $userId): JSONResponse {
+		if ($err = $this->checkSecret()) return $err;
+		if (!$this->shardingService->isMaster()) {
+			return new JSONResponse(['message' => 'Ask the master'], 409);
+		}
+		$user = $this->userManager->get($userId);
+		if ($user === null || $user->getUID() !== $userId) {
+			return new JSONResponse(['message' => 'User not found'], 404);
+		}
+		$server = $this->shardingService->getUserServer($userId);
+		return new JSONResponse([
+			'server_id'    => $server?->getId(),
+			'url'          => $server?->getUrl(),
+			'internal_url' => $server !== null ? $this->shardingService->apiUrlForServer($server) : null,
+			'enabled'      => $user->isEnabled(),
+			'display_name' => $user->getDisplayName(),
+			'email'        => (string)$user->getEMailAddress(),
+			'quota'        => $user->getQuota(),
+		]);
+	}
+
+	/** Master: set the user's home node (server_id) and/or enable/disable the account here. */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function moveSetHome(string $userId, int $server_id = 0, string $enabled = ''): JSONResponse {
+		if ($err = $this->checkSecret()) return $err;
+		if (!$this->shardingService->isMaster()) {
+			return new JSONResponse(['message' => 'Ask the master'], 409);
+		}
+		$user = $this->userManager->get($userId);
+		if ($user === null || $user->getUID() !== $userId) {
+			return new JSONResponse(['message' => 'User not found'], 404);
+		}
+		if ($server_id > 0 && !$this->shardingService->setUserServer($userId, $server_id)) {
+			return new JSONResponse(['message' => 'No such server'], 404);
+		}
+		if ($enabled !== '') {
+			$user->setEnabled($enabled === 'true' || $enabled === '1');
+		}
+		return new JSONResponse(['success' => true]);
 	}
 
 	/** Master: the accounts restricted to known addresses (AccountPolicy). */
@@ -208,7 +301,7 @@ class InternalController extends Controller {
 	public function listServers(): JSONResponse {
 		if ($err = $this->checkSecret()) return $err;
 		$servers = array_map(
-			fn($s) => ['id' => $s->getId(), 'url' => $s->getUrl()],
+			fn($s) => ['id' => $s->getId(), 'url' => $s->getUrl(), 'internal_url' => $this->shardingService->apiUrlForServer($s)],
 			$this->shardingService->getAllServers(),
 		);
 		return new JSONResponse(['servers' => $servers]);
