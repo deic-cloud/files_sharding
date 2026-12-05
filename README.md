@@ -166,6 +166,30 @@ its admin check into sshd), reload sshd; remove `/usr/local/libexec/sd_*`, the s
 (`sudoers.d/sd_transfer`), `/usr/local/etc/sd_transfer.conf`, the account `data`, and the index
 `<datadirectory>/.files_sharding_ssh_keys`.
 
+## Moving a user to another home node
+
+On the **new** home node: `occ files_sharding:user:move <user>` (`--copy-only` for a first copy
+ahead of time; re-runnable). It copies the user's data folder from the old node over internal
+endpoints (`internal/move/{user}/list`, `/fetch`: a tar stream of new and changed files; received
+shares are mounts, not files, so they are not copied), blocks the account on the master and the old
+node, copies what changed, runs each app's export on the old node and its import here, sets the new
+home on the master, unblocks the account, and has the old node release what would compete (links,
+websites). If an import cannot place everything, the move stops with the account blocked and
+nothing released. On the old node, once the user has checked: `occ files_sharding:user:purge <user>`
+(refuses while that node is the home).
+
+**Contract for apps with per-user state on a node** (agreed 2026-09-18, no hook API): one command
+class named `UserMove`, registered in the app's `info.xml`:
+`occ <app>:user-move export|import|release <user> [file]`.
+`export` writes JSON to the file; `import` reads it, after the files are copied and scanned, and
+exits non-zero if anything cannot be placed; `release` drops the user's state on the old node.
+Anything tied to a file is carried by its path in the user's home (`files/...`): file ids differ
+on the new node. files_sharding runs the commands in-process on both nodes. Present: files_sharding
+(Nextcloud's own state: links with the same token, system tags, favorites, comments, version
+records, trash, activity, preferences, password hash, device passwords when both nodes have the same
+`secret`, folder rules), meta_data, markdown_notes, files_picocms. Shares with users and groups the
+user made are listed, not moved (ARCHITECTURE decision 4).
+
 ## Health check
 
     sudo -u www php occ files_sharding:check [--users] [--quiet-ok]
