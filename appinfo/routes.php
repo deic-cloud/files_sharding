@@ -62,6 +62,7 @@ return [
 		['name' => 'internal#moveRelease',         'url' => '/internal/move/{userId}/release',          'verb' => 'POST'],
 		['name' => 'internal#moveHome',            'url' => '/internal/move/{userId}/home',             'verb' => 'GET'],
 		['name' => 'internal#moveSetHome',         'url' => '/internal/move/{userId}/home',             'verb' => 'POST'],
+		['name' => 'internal#moveShare',           'url' => '/internal/move/share',                     'verb' => 'POST'],
 		// Certificate downloads (binary responses; session-authenticated)
 		['name' => 'x509#downloadCert',   'url' => '/x509/cert',   'verb' => 'GET'],
 		['name' => 'x509#downloadKey',    'url' => '/x509/key',    'verb' => 'GET'],

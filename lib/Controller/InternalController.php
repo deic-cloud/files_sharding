@@ -107,6 +107,23 @@ class InternalController extends Controller {
 		return new JSONResponse(['apps' => $this->userMove->releaseAll($userId)]);
 	}
 
+	/**
+	 * Master (then forwarded to the recipient's home) or recipient's home: a share's owner
+	 * moved - change the recipient's received-share record in place (ShareMoveService).
+	 */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function moveShare(string $action = '', string $user = '', string $token = '', string $old_remote = '',
+		string $new_remote = '', string $new_remote_id = '', string $name = '', string $owner = '', string $mountpoint = ''): JSONResponse {
+		if ($err = $this->checkSecret()) return $err;
+		if ($user === '' || $token === '' || !in_array($action, ['update', 'insert', 'drop'], true)) {
+			return new JSONResponse(['message' => 'action, user and token required'], 400);
+		}
+		$ok = \OCP\Server::get(\OCA\FilesSharding\Service\ShareMoveService::class)->apply(compact(
+			'action', 'user', 'token', 'old_remote', 'new_remote', 'new_remote_id', 'name', 'owner', 'mountpoint'));
+		return new JSONResponse(['success' => $ok], $ok ? 200 : 500);
+	}
+
 	/** Master: the user's home node and account state. */
 	#[PublicPage]
 	#[NoCSRFRequired]

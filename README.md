@@ -185,10 +185,19 @@ class named `UserMove`, registered in the app's `info.xml`:
 exits non-zero if anything cannot be placed; `release` drops the user's state on the old node.
 Anything tied to a file is carried by its path in the user's home (`files/...`): file ids differ
 on the new node. files_sharding runs the commands in-process on both nodes. Present: files_sharding
-(Nextcloud's own state: links with the same token, system tags, favorites, comments, version
-records, trash, activity, preferences, password hash, device passwords when both nodes have the same
-`secret`, folder rules), meta_data, markdown_notes, files_picocms. Shares with users and groups the
-user made are listed, not moved (ARCHITECTURE decision 4).
+(Nextcloud's own state: links with the same token, shares with cluster users and groups, system
+tags, favorites, comments, version records, trash, activity, preferences, password hash, device
+passwords when both nodes have the same `secret`, folder rules), meta_data, markdown_notes,
+files_picocms.
+
+**Shares follow the move unnoticed.** Each recipient of a share the user made gets it in the form
+that fits where they live now - a local share if on the new node, a federated share to `user@master`
+otherwise (group shares: a member row, or a federated fan-out child) - at the folder they already
+had, accepted, without a notification. Their received-share record is changed in place on the master
+and on their home node in one call (`internal/move/share`, `Service/ShareMoveService.php`): a record
+keyed by (remote, remote_id) that simply changed would be pruned and re-created by ShareSyncService,
+with a notification. The old node's share rows are deleted directly, not unshared. Not moved (a given,
+ARCHITECTURE decision 4): shares with servers outside the cluster, and the user's WebDAV/sync endpoint.
 
 ## Health check
 

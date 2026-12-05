@@ -63,8 +63,8 @@ class UserMove extends Command {
 					$output->writeln("Cannot write {$file}");
 					return 1;
 				}
-				$output->writeln(sprintf('%d links, %d tags, %d favorites, %d comments, %d versions, %d in trash, %d activities, %d other shares not moved',
-					count($data['links']), count($data['systemtags']), count($data['favorites']), count($data['comments']),
+				$output->writeln(sprintf('%d links, %d shares, %d tags, %d favorites, %d comments, %d versions, %d in trash, %d activities, %d other shares not moved',
+					count($data['links']), count($data['shares']), count($data['systemtags']), count($data['favorites']), count($data['comments']),
 					count($data['versions']), count($data['trash']), count($data['activity']), count($data['unmoved_shares'])));
 				return 0;
 			case 'import':
@@ -167,6 +167,26 @@ class UserMove extends Command {
 		return $qb->executeStatement();
 	}
 
+	private function sharding(): \OCA\FilesSharding\Service\ShardingService {
+		return \OCP\Server::get(\OCA\FilesSharding\Service\ShardingService::class);
+	}
+
+	private function ownUrl(): string {
+		return rtrim((string)$this->config->getSystemValue('overwrite.cli.url', ''), '/');
+	}
+
+	/** host[:port] of a URL. */
+	private function authority(string $url): string {
+		$p = parse_url($url);
+		return strtolower(($p['host'] ?? '') . (isset($p['port']) ? ':' . $p['port'] : ''));
+	}
+
+	/** 'alice@master.host' -> 'alice' (the uid may itself contain '@'). */
+	private function uidOf(string $cloudId): string {
+		$at = strrpos($cloudId, '@');
+		return $at === false ? $cloudId : substr($cloudId, 0, $at);
+	}
+
 	private function secretFingerprint(): string {
 		return hash('sha256', (string)$this->config->getSystemValue('secret', ''));
 	}
@@ -174,22 +194,52 @@ class UserMove extends Command {
 	// ── export ────────────────────────────────────────────────────────────────
 
 	private function export(string $uid): array {
-		$data = ['secret' => $this->secretFingerprint(), 'links' => [], 'unmoved_shares' => [], 'systemtags' => [],
-			'favorites' => [], 'comments' => [], 'versions' => [], 'trash' => [], 'activity' => [], 'prefs' => [],
-			'authtokens' => [], 'folders' => []];
+		$data = ['secret' => $this->secretFingerprint(), 'node_url' => $this->ownUrl(), 'links' => [], 'shares' => [],
+			'unmoved_shares' => [], 'systemtags' => [], 'favorites' => [], 'comments' => [], 'versions' => [],
+			'trash' => [], 'activity' => [], 'prefs' => [], 'authtokens' => [], 'folders' => []];
 		$storage = $this->storageId($uid);
 
 		// Shares the user made.
+		$all = [];
 		foreach ($this->rows('share', ['uid_initiator' => $uid]) as $row) {
-			$paths = $storage !== null ? $this->pathsFor($storage, [(int)$row['file_source']]) : [];
+			$all[(int)$row['id']] = $row;
+		}
+		$paths = $storage !== null ? $this->pathsFor($storage, array_map(fn ($r) => (int)$r['file_source'], $all)) : [];
+		// Federated children of group shares (GroupShareFanoutService), by group share.
+		$fanout = [];
+		foreach ($this->rows('files_sharding_group_fanout', ['owner' => $uid]) as $f) {
+			$child = $all[(int)$f['remote_share_id']] ?? null;
+			if ($child !== null) {
+				$fanout[(int)$f['group_share_id']][$this->uidOf((string)$f['recipient'])] = ['token' => (string)$child['token'], 'id' => (int)$child['id']];
+				unset($all[(int)$f['remote_share_id']]);
+			}
+		}
+		$masterHost = $this->authority($this->sharding()->masterUrl());
+		foreach ($all as $id => $row) {
 			$path = $paths[(int)$row['file_source']] ?? null;
-			if (in_array((int)$row['share_type'], [3, 4], true) && $path !== null) {
-				unset($row['id']);
-				$row['parent'] = null;
-				$data['links'][] = ['path' => $path, 'row' => $row];
-			} else {
-				$data['unmoved_shares'][] = ['type' => (int)$row['share_type'], 'with' => (string)$row['share_with'],
-					'path' => $path ?? (string)$row['file_target']];
+			$type = (int)$row['share_type'];
+			$item = ['path' => $path, 'row' => $row];
+			unset($item['row']['id'], $item['row']['parent']);
+			if ($path !== null && in_array($type, [3, 4], true)) {
+				$data['links'][] = $item;
+			} elseif ($path !== null && $type === 0) {
+				// A user on this node: a local share; the recipient's folder is its file_target.
+				$data['shares'][] = $item + ['kind' => 'user', 'recipient' => (string)$row['share_with'], 'target' => (string)$row['file_target'], 'token' => ''];
+			} elseif ($path !== null && $type === 6 && str_contains((string)$row['share_with'], '@')
+				&& $this->authority('https://' . substr(strrchr((string)$row['share_with'], '@'), 1)) === $masterHost) {
+				// A user on another node of the cluster (user@master): a federated share.
+				$data['shares'][] = $item + ['kind' => 'user', 'recipient' => $this->uidOf((string)$row['share_with']), 'target' => '', 'token' => (string)$row['token']];
+			} elseif ($path !== null && $type === 1) {
+				$members = [];
+				foreach ($all as $c) {
+					if ((int)$c['share_type'] === 2 && (int)$c['parent'] === $id) {
+						$members[(string)$c['share_with']] = (string)$c['file_target'];
+					}
+				}
+				$data['shares'][] = $item + ['kind' => 'group', 'gid' => (string)$row['share_with'], 'local' => $members, 'fanout' => $fanout[$id] ?? []];
+			} elseif ($type !== 2) {
+				// External servers (federated outside the cluster), circles, ...: not moved.
+				$data['unmoved_shares'][] = ['type' => $type, 'with' => (string)$row['share_with'], 'path' => $path ?? (string)$row['file_target']];
 			}
 		}
 		if ($storage === null) {
@@ -300,7 +350,7 @@ class UserMove extends Command {
 			throw new \RuntimeException("No home storage for {$uid} here - scan the user's files first");
 		}
 		$need = [];
-		foreach (['links', 'systemtags', 'favorites', 'comments', 'versions', 'activity'] as $k) {
+		foreach (['links', 'shares', 'systemtags', 'favorites', 'comments', 'versions', 'activity'] as $k) {
 			foreach ($d[$k] ?? [] as $e) {
 				if (($e['path'] ?? null) !== null) {
 					$need[] = (string)$e['path'];
@@ -471,6 +521,10 @@ class UserMove extends Command {
 			throw $e;
 		}
 
+		// Shares with users and groups: after the commit - they involve the master and the recipients' nodes.
+		[$n['shares'], $sharesMissing] = $this->importShares($uid, $d, $ids);
+		$missing += $sharesMissing;
+
 		$parts = [];
 		foreach ($n as $k => $v) {
 			$parts[] = "{$k} {$v}";
@@ -489,6 +543,167 @@ class UserMove extends Command {
 		return $msg;
 	}
 
+	// ── shares with users and groups ──────────────────────────────────────────
+
+	/**
+	 * Re-create the user's shares with cluster users and groups on this node, each in
+	 * the form that fits where the recipient lives now (local share here, federated
+	 * share to user@master elsewhere), and have the recipients' records changed in place
+	 * (ShareMoveService): same folder, same token where there was one, no notification.
+	 * Idempotent: a repeated move finds what it created.
+	 * @return array{0:int,1:int} shares placed, entries whose file is missing
+	 */
+	private function importShares(string $uid, array $d, array $ids): array {
+		$sh = $this->sharding();
+		$old = rtrim((string)($d['node_url'] ?? ''), '/');
+		$new = $this->ownUrl();
+		$masterHost = $this->authority($sh->masterUrl());
+		$groups = \OCP\Server::get(\OCP\IGroupManager::class);
+		$done = 0;
+		$missing = 0;
+		foreach ($d['shares'] ?? [] as $e) {
+			$fid = $ids[$e['path']] ?? null;
+			if ($fid === null) {
+				$missing++;
+				continue;
+			}
+			$name = basename((string)$e['path']);
+			$row = $e['row'];
+			$row['item_source'] = (string)$fid;
+			$row['file_source'] = $fid;
+			$row['parent'] = null;
+
+			if ($e['kind'] === 'user') {
+				$this->placeRecipient($uid, (string)$e['recipient'], (string)$e['token'], (string)$e['target'], $row, $fid, $name, $old, $new, $masterHost, null);
+				$done++;
+				continue;
+			}
+
+			// Group share: the group share itself, then each member in the form that fits.
+			$gid = (string)$e['gid'];
+			$groupId = $this->findShare(['share_type' => '1', 'share_with' => $gid, 'file_source' => (string)$fid])
+				?? $this->insert('share', $row);
+			// Members: those with an account here, and - from the master, which alone knows
+			// where users live - those on other nodes (a silo's group lists only its own).
+			$group = $groups->get($gid);
+			$members = array_map(fn ($u) => $u->getUID(), $group !== null ? $group->getUsers() : []);
+			if ($sh->isMaster()) {
+				$remote = \OCP\Server::get(\OCA\FilesSharding\Service\GroupShareFanoutService::class)->remoteMembersForOwner($gid, $new);
+			} else {
+				$res = \OCP\Server::get(\OCA\FilesSharding\Service\InterServerClient::class)
+					->postDirect($sh->masterInternalUrl(), 'internal/group-remote-members', ['gid' => $gid, 'ownerUrl' => $new]);
+				if (!is_array($res['members'] ?? null)) {
+					throw new \RuntimeException("Could not ask the master for the members of {$gid}");
+				}
+				$remote = $res['members'];
+			}
+			foreach (array_unique(array_merge($members, $remote)) as $m) {
+				if ($m === $uid) {
+					continue;
+				}
+				$prior = $e['fanout'][$m] ?? null;
+				$target = $e['local'][$m] ?? (string)$row['file_target'];
+				$this->placeRecipient($uid, $m, (string)($prior['token'] ?? ''), $prior === null ? $target : '', $row, $fid, $name,
+					$old, $new, $masterHost, ['gid' => $gid, 'id' => $groupId, 'target' => (string)$row['file_target']]);
+			}
+			$done++;
+		}
+		return [$done, $missing];
+	}
+
+	/**
+	 * One recipient of one share. $token: the federated share's token if the recipient
+	 * had one (else ''); $target: the recipient's folder if they had a LOCAL share on the
+	 * old node. $group: set for a member of a group share (the group share here).
+	 */
+	private function placeRecipient(string $uid, string $r, string $token, string $target, array $row, int $fid, string $name,
+		string $old, string $new, string $masterHost, ?array $group): void {
+		if ($this->livesHere($r)) {
+			// Now a local share. The folder they had: their federated record here, else as before.
+			$mp = $token !== '' ? $this->mirrorMountpoint($r, $token, $old) : null;
+			$mp ??= $target !== '' ? $target : '/' . $name;
+			if ($group === null) {
+				if ($this->findShare(['share_type' => '0', 'share_with' => $r, 'file_source' => (string)$fid]) === null) {
+					$this->insert('share', ['share_type' => 0, 'share_with' => $r, 'file_target' => $mp, 'token' => null, 'accepted' => 1] + $row);
+				}
+			} elseif ($this->findShare(['share_type' => '2', 'share_with' => $r, 'parent' => (string)$group['id']]) === null) {
+				// A member's own row: their folder, and accepted (without it the group share is
+				// pending for them - Nextcloud would ask them to accept it).
+				$this->insert('share', ['share_type' => 2, 'share_with' => $r, 'parent' => $group['id'], 'file_target' => $mp, 'token' => null, 'accepted' => 1] + $row);
+			}
+			if ($token !== '') {
+				$this->moveRecord(['action' => 'drop', 'user' => $r, 'token' => $token, 'old_remote' => $old]);
+			}
+			return;
+		}
+		// Elsewhere: a federated share to user@master, served by this node.
+		$federated = $token !== '';
+		$token = $federated ? $token : \OCP\Server::get(\OCP\Security\ISecureRandom::class)->generate(15, \OCP\Security\ISecureRandom::CHAR_HUMAN_READABLE);
+		$id = $this->findShare(['share_type' => '6', 'token' => $token]);
+		if ($id === null) {
+			$id = $this->insert('share', ['share_type' => 6, 'share_with' => $r . '@' . $masterHost, 'token' => $token,
+				'file_target' => '/' . $name, 'parent' => null] + $row);
+		}
+		if ($group !== null && $this->rows('files_sharding_group_fanout', ['group_share_id' => (string)$group['id'], 'recipient' => $r . '@' . $masterHost]) === []) {
+			$this->insert('files_sharding_group_fanout', ['gid' => $group['gid'], 'group_share_id' => $group['id'], 'node_id' => $fid,
+				'recipient' => $r . '@' . $masterHost, 'remote_share_id' => $id, 'owner' => $uid]);
+		}
+		$this->moveRecord(['action' => $federated ? 'update' : 'insert', 'user' => $r, 'token' => $token, 'old_remote' => $old,
+			'new_remote' => $new . '/', 'new_remote_id' => (string)$id, 'name' => $name, 'owner' => $uid,
+			'mountpoint' => $target !== '' ? $target : ($group['target'] ?? '/' . $name)]);
+	}
+
+	/** @var array<string,bool> */
+	private array $here = [];
+
+	private function livesHere(string $r): bool {
+		if (!isset($this->here[$r])) {
+			$sh = $this->sharding();
+			if ($sh->isMaster()) {
+				$url = $sh->getUserServer($r)?->getUrl() ?? $sh->masterUrl();
+			} else {
+				$h = \OCP\Server::get(\OCA\FilesSharding\Service\InterServerClient::class)
+					->getDirect($sh->masterInternalUrl(), 'internal/move/' . rawurlencode($r) . '/home');
+				if (!is_array($h)) {
+					throw new \RuntimeException("Could not ask the master where {$r} lives");
+				}
+				$url = (string)($h['url'] ?? '') !== '' ? (string)$h['url'] : $sh->masterUrl();
+			}
+			$this->here[$r] = $sh->isThisNode($url);
+		}
+		return $this->here[$r];
+	}
+
+	/** Have the master (and through it the recipient's node) change the recipient's record. */
+	private function moveRecord(array $p): void {
+		$sh = $this->sharding();
+		if ($sh->isMaster()) {
+			$ok = \OCP\Server::get(\OCA\FilesSharding\Service\ShareMoveService::class)->apply($p);
+		} else {
+			$r = \OCP\Server::get(\OCA\FilesSharding\Service\InterServerClient::class)
+				->postDirect($sh->masterInternalUrl(), 'internal/move/share', $p, 'files_sharding', 60);
+			$ok = is_array($r) && !empty($r['success']);
+		}
+		if (!$ok) {
+			throw new \RuntimeException("The share record of {$p['user']} could not be changed ({$p['action']}); see the master's nextcloud.log");
+		}
+	}
+
+	private function mirrorMountpoint(string $r, string $token, string $old): ?string {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('mountpoint')->from('share_external')
+			->where($qb->expr()->eq('user', $qb->createNamedParameter($r)))
+			->andWhere($qb->expr()->eq('share_token', $qb->createNamedParameter($token)))
+			->andWhere($qb->expr()->in('remote', $qb->createNamedParameter([$old, $old . '/'], IQueryBuilder::PARAM_STR_ARRAY)));
+		$v = $qb->executeQuery()->fetchOne();
+		return is_string($v) && $v !== '' ? $v : null;
+	}
+
+	private function findShare(array $where): ?int {
+		$rows = $this->rows('share', $where);
+		return $rows === [] ? null : (int)$rows[0]['id'];
+	}
+
 	// ── release ───────────────────────────────────────────────────────────────
 
 	private function release(string $uid): string {
@@ -503,7 +718,22 @@ class UserMove extends Command {
 				}
 			}
 		}
+		// The moved shares with users and groups, directly: an unshare would tell the
+		// recipients' nodes to drop records that now point at the new node.
+		$shares = 0;
+		if ($storage !== null) {
+			$masterHost = $this->authority($this->sharding()->masterUrl());
+			foreach ($this->rows('share', ['uid_initiator' => $uid]) as $row) {
+				$type = (int)$row['share_type'];
+				$cluster = $type === 6 && str_contains((string)$row['share_with'], '@')
+					&& $this->authority('https://' . substr(strrchr((string)$row['share_with'], '@'), 1)) === $masterHost;
+				if (isset($own[(int)$row['file_source']]) && (in_array($type, [0, 1, 2], true) || $cluster)) {
+					$shares += $this->delete('share', ['id' => (string)$row['id']]);
+				}
+			}
+			$this->delete('files_sharding_group_fanout', ['owner' => $uid]);
+		}
 		$tokens = $this->delete('authtoken', ['uid' => $uid]);
-		return "removed {$links} links, {$tokens} device passwords and sessions";
+		return "removed {$links} links, {$shares} shares, {$tokens} device passwords and sessions";
 	}
 }
