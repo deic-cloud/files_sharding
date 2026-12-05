@@ -42,6 +42,18 @@ case "$cmd" in
 		echo "Only rsync, scp and sftp are offered here." >&2
 		log "refused: $cmd"; rm -f "$marker"; exit 1 ;;
 esac
+# The steps below need Nextcloud and its database, which may be stopped for some minutes (nightly
+# backup, upgrade): wait for it, up to 30 minutes, so a transfer ending then still shows up.
+tries=0
+until "$PHP" "$OCC" config:app:get files_sharding installed_version >/dev/null 2>&1; do
+	tries=$((tries + 1))
+	if [ "$tries" -gt 60 ]; then
+		echo "Your files are stored, but the web interface was not reachable: they may not show there until a later transfer changes the same folder." >&2
+		log "Nextcloud not reachable for 30 minutes - not scanned"; rm -f "$marker"; exit $rc
+	fi
+	[ "$tries" = 1 ] && log "waiting for Nextcloud"
+	sleep 30
+done
 # Nextcloud has no use for symbolic links (rsync stores them defused, -munge): remove the session's
 links=$(find "$root" -type l -cnewer "$marker" -print -delete 2>/dev/null | wc -l | tr -d ' ')
 [ "$links" = 0 ] || log "removed $links symbolic link(s)"
