@@ -207,9 +207,9 @@ function renderSsh(d) {
     return;
   }
   usage.innerHTML = '<p>On until ' + e(d.expires) + ' (certificate expiry). Log in as <code>' + e(host) + '</code>, e.g.:</p>'
-    + '<pre>rsync -av -e "ssh -i id_rsa" results/ ' + e(host) + ':results/\n'
-    + 'scp -i id_rsa data.tar ' + e(host) + ':\n'
-    + 'sftp -i id_rsa ' + e(host) + '</pre>';
+    + '<pre>scp -i id_rsa data.tar ' + e(host) + ':\n'
+    + 'sftp -i id_rsa ' + e(host) + '\n'
+    + 'rsync -av -e "ssh -i id_rsa" results/ ' + e(host) + ':results/</pre>';
   usage.style.display = '';
 }
 
