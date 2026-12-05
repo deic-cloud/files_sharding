@@ -102,7 +102,8 @@ class X509Controller extends Controller {
 			$r->setStatus(404);
 			return $r;
 		}
-		return new DataDownloadResponse($pem, 'id_rsa', 'application/x-pem-file');
+		// application/octet-stream: with application/x-pem-file browsers save it as id_rsa.pem
+		return new DataDownloadResponse($pem, 'id_rsa', 'application/octet-stream');
 	}
 
 	/** The matching OpenSSH public key, for authorized_keys. */
