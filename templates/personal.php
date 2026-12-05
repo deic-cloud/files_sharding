@@ -58,8 +58,8 @@ Use it for passwordless WebDAV login (add its DN above) or HTTPS client authenti
 </div>
 
 <!-- ── SSH access: rsync, scp, sftp ─────────────────────────────────── -->
-<h3 id="ssh-access">SSH access (rsync, scp, sftp)</h3>
-<p class="settings-hint">You can copy to and from your files with rsync, scp or sftp, using the SSH key of
+<h3 id="ssh-access">SSH access (scp, sftp, rsync)</h3>
+<p class="settings-hint">You can copy to and from your files with scp, sftp or rsync, using the SSH key of
 your personal certificate (see above). SSH access is off until you enter allowed addresses below.
 <code>0.0.0.0/0</code> allows any address (not recommended). SSH access lasts as long as your certificate.
 To invalidate your SSH key, delete your personal certificate. To replace your key, delete your certificate

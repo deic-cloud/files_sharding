@@ -94,16 +94,16 @@ Cluster-wide facts about accounts, kept on the master; silos ask the master over
 
 With the OpenID Connect provider app (`oidc`, H2CK) enabled on the master, services can log people in with their ScienceData accounts. `internal/oidc/clients` (POST name, redirect_uri, gid) creates a confidential client with that one redirect URI, restricted to the group `gid` - the provider's own check: only members get a token; `internal/oidc/clients/delete` (POST client_id) removes it. Both shared-secret, master only. The answer carries the client's id and secret and the provider's addresses (issuer = the master). Used by user_pods for group pods (Overleaf). The provider has no API for other apps, so its entity classes are used directly (guarded; checked against oidc 2.6.x). Set `oidc allow_user_settings=no`, or users are asked to consent for each pod. Its authorize/consent pages are master-served (RedirectMiddleware::isMasterServedPath).
 
-## SSH access: rsync, scp and sftp to one's files (`ssh/`)
+## SSH access: scp, sftp and rsync to one's files (`ssh/`)
 
-Users copy files to and from their own files with rsync, scp (SFTP mode, the default since OpenSSH 9)
-and sftp, directly on their **home server**: at disk speed, with rsync's delta transfer, and Nextcloud
+Users copy files to and from their own files with scp (SFTP mode, the default since OpenSSH 9), sftp
+and rsync, directly on their **home server**: at disk speed, with rsync's delta transfer, and Nextcloud
 up to date as soon as a transfer ends (sizes, etags - parent folders included - so sync clients see it).
 
 **How it works.** Everyone logs in as one account, `data`; the key decides who it is. The key is the
 one users get with their personal certificate (Settings -> *Access & certificates*, *Download SSH key*). SSH access is
 **opt-in per user**: off until the user enters the addresses they connect from (same page,
-*SSH access (rsync, scp, sftp)*), so a key that ends up in the wrong place is useless elsewhere.
+*SSH access (scp, sftp, rsync)*), so a key that ends up in the wrong place is useless elsewhere.
 
 1. `CertificateService` keeps an index, `<datadirectory>/.files_sharding_ssh_keys`: one line
    `<uid> <ssh-rsa key> <addresses>` per user with a certificate and SSH addresses (generate/delete
