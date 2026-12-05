@@ -261,6 +261,11 @@ class UserMove extends Command {
 
 	/** State keyed by the user alone. */
 	private function exportUserRows(string $uid, array $data): array {
+		// The password hash, so a password login keeps working (not the account itself: the new node has one).
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('password')->from('users')->where($qb->expr()->eq('uid', $qb->createNamedParameter($uid)));
+		$hash = $qb->executeQuery()->fetchOne();
+		$data['pwhash'] = is_string($hash) ? $hash : '';
 		foreach ($this->rows('files_trash', ['user' => $uid]) as $row) {
 			unset($row['auto_id']);
 			$data['trash'][] = $row;
@@ -305,6 +310,10 @@ class UserMove extends Command {
 		$ids = $this->idsFor($storage, $need);
 		$missing = 0;
 		$n = [];
+
+		if (($d['pwhash'] ?? '') !== '') {
+			\OCP\Server::get(\OCA\FilesSharding\Service\LocalUserService::class)->storePasswordHash($uid, (string)$d['pwhash']);
+		}
 
 		// Preferences: keep what this node has (the master's provisioning sets name/e-mail/quota).
 		$n['prefs'] = 0;
