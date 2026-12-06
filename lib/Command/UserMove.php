@@ -286,13 +286,16 @@ class UserMove extends Command {
 		// Version records (the version files themselves are in files_versions/, copied with the data).
 		if ($this->db->tableExists('files_versions')) {
 			$qb = $this->db->getQueryBuilder();
-			$qb->select('v.*', 'f.path')->from('files_versions', 'v')
+			// mimetype is an id into this node's oc_mimetypes - carried by name.
+			$qb->select('v.*', 'f.path', 'm.mimetype AS mime_name')->from('files_versions', 'v')
 				->innerJoin('v', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'v.file_id'))
+				->leftJoin('v', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'v.mimetype'))
 				->where($qb->expr()->eq('f.storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)));
 			$r = $qb->executeQuery();
 			while ($row = $r->fetch()) {
 				$path = $row['path'];
-				unset($row['path'], $row['id'], $row['file_id']);
+				$row['mimetype'] = (string)($row['mime_name'] ?? 'application/octet-stream');
+				unset($row['path'], $row['id'], $row['file_id'], $row['mime_name']);
 				$data['versions'][] = ['path' => $path, 'row' => $row];
 			}
 			$r->closeCursor();
@@ -471,6 +474,10 @@ class UserMove extends Command {
 					$row = $v['row'];
 					$this->delete('files_versions', ['file_id' => (string)$fid, 'timestamp' => (string)$row['timestamp']]);
 					$row['file_id'] = $fid;
+					// By name -> this node's id (an id from an export before 1.0.41: the file's own type).
+					$row['mimetype'] = is_numeric($row['mimetype'])
+						? (string)$this->fileMimeId($fid)
+						: (string)\OCP\Server::get(\OCP\Files\IMimeTypeLoader::class)->getId((string)$row['mimetype']);
 					$this->insert('files_versions', $row);
 					$n['versions']++;
 				}
@@ -697,6 +704,12 @@ class UserMove extends Command {
 			->andWhere($qb->expr()->in('remote', $qb->createNamedParameter([$old, $old . '/'], IQueryBuilder::PARAM_STR_ARRAY)));
 		$v = $qb->executeQuery()->fetchOne();
 		return is_string($v) && $v !== '' ? $v : null;
+	}
+
+	private function fileMimeId(int $fid): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('mimetype')->from('filecache')->where($qb->expr()->eq('fileid', $qb->createNamedParameter($fid, IQueryBuilder::PARAM_INT)));
+		return (int)$qb->executeQuery()->fetchOne();
 	}
 
 	private function findShare(array $where): ?int {
