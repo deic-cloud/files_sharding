@@ -511,14 +511,19 @@ class ShardingService {
 	}
 
 	/**
-	 * Returns true if $folder should be visible to a DAV client coming from
-	 * $clientIp with User-Agent $userAgent.
-	 * Folders with no matching rule are always visible.
+	 * Returns true if $path (relative to the user's files, at any depth) should be
+	 * visible to a DAV client coming from $clientIp with User-Agent $userAgent.
+	 *
+	 * Every rule on $path or on a folder above it applies, and all of them must
+	 * allow it: "Hide from sync clients" hides the folder and everything in it from
+	 * sync clients; "only from" limits it to the listed addresses. A path with no
+	 * rule on it or above it is always visible.
 	 */
-	public function isFolderVisibleFrom(string $userId, string $folder, string $clientIp, string $userAgent = ''): bool {
-		$folder = '/' . ltrim($folder, '/');
+	public function isFolderVisibleFrom(string $userId, string $path, string $clientIp, string $userAgent = ''): bool {
+		$path = '/' . trim($path, '/');
 		foreach ($this->folderMapper->findByUserId($userId) as $rule) {
-			if (rtrim($rule->getFolder(), '/') !== rtrim($folder, '/')) {
+			$folder = '/' . trim($rule->getFolder(), '/');
+			if ($folder === '/' || ($path !== $folder && !str_starts_with($path, $folder . '/'))) {
 				continue;
 			}
 			if ($rule->getHideFromClients() && $this->isSyncClient($userAgent)) {
@@ -526,14 +531,18 @@ class ShardingService {
 			}
 			$only = trim($rule->getOnlyFrom());
 			if ($only === '') {
-				return true;
+				continue;
 			}
+			$allowed = false;
 			foreach (array_map('trim', explode(',', $only)) as $cidr) {
-				if ($this->ipInCidr($clientIp, $cidr)) {
-					return true;
+				if ($cidr !== '' && $this->ipInCidr($clientIp, $cidr)) {
+					$allowed = true;
+					break;
 				}
 			}
-			return false;
+			if (!$allowed) {
+				return false;
+			}
 		}
 		return true;
 	}

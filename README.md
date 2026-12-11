@@ -166,6 +166,21 @@ its admin check into sshd), reload sshd; remove `/usr/local/libexec/sd_*`, the s
 (`sudoers.d/sd_transfer`), `/usr/local/etc/sd_transfer.conf`, the account `data`, and the index
 `<datadirectory>/.files_sharding_ssh_keys`.
 
+## Folder rules (Settings → Personal → folder rules)
+
+A user can put a rule on any of their folders, at any depth (`/Data`, `/Projects/Raw/2019`):
+
+- **Hide from sync clients:** the folder and everything in it are left out of listings and refused
+  on access for the desktop and mobile sync clients (user agent `mirall/` or `ownCloudSync/`). The
+  browser and other WebDAV clients still see it.
+- **Allowed from:** comma-separated addresses or CIDRs; from anywhere else the folder is hidden and
+  refused, for every client.
+
+Every rule on a path or on a folder above it applies, and all must allow it. Rules are kept on the
+user's home node (`files_sharding_folders`) and follow a move. The old service's "data folders" are
+imported with `occ files_sharding:migrate:folders folders.json` (from the migration export; each
+node takes its own users, `--dry-run` first).
+
 ## Moving a user to another home node
 
 On the **new** home node: `occ files_sharding:user:move <user>` (`--copy-only` for a first copy

@@ -15,15 +15,16 @@ use Sabre\HTTP\RequestInterface;
 use Sabre\HTTP\ResponseInterface;
 
 /**
- * Blocks WebDAV access to folders whose only_from CIDR rules do not include
- * the client's IP address.  Applies to all HTTP methods so neither PROPFIND,
- * GET, PUT nor DELETE can reach a restricted folder from a disallowed network.
+ * Blocks WebDAV access to folders a folder rule hides from this client: rules
+ * whose only_from CIDRs do not include the client's address, and rules hidden
+ * from sync clients when the client is one. Applies to all HTTP methods, so
+ * neither PROPFIND, GET, PUT nor DELETE can reach such a folder.
  *
  * Path format inside Sabre (after base-URI stripping):
- *   files/{userId}/{folder}[/{subpath}]
+ *   files/{userId}/{path}
  *
- * Only the first path component inside the user home is checked against the
- * rules table.  Nested paths inherit the restriction from the top-level folder.
+ * The whole path is checked: a rule applies to its folder, at any depth, and to
+ * everything in it.
  */
 class FolderFilterPlugin extends ServerPlugin {
 	public function __construct(
@@ -41,12 +42,13 @@ class FolderFilterPlugin extends ServerPlugin {
 	public function beforeMethod(RequestInterface $request, ResponseInterface $response): void {
 		$path = $this->stripLeadingSlash($request->getPath());
 
-		// Modern endpoint: files/{userId}/{folder}[/...]
-		if (preg_match('#^files/([^/]+)/([^/]+)#u', $path, $m)) {
+		// Modern endpoint: files/{userId}/{path} - the whole path, as a rule may
+		// be on a folder at any depth
+		if (preg_match('#^files/([^/]+)/(.+)$#u', $path, $m)) {
 			$userId = $m[1];
 			$folder = '/' . $m[2];
 		} elseif (preg_match('#^/remote\.php/webdav(/|$)#', $this->ncRequest->getRequestUri())
-			&& preg_match('#^([^/]+)#u', $path, $m)) {
+			&& preg_match('#^(.+)$#u', $path, $m)) {
 			// LEGACY endpoint (/remote.php/webdav): Sabre paths are RELATIVE to the
 			// session user's home ("media/x.txt", no files/{uid} prefix), so the
 			// pattern above never matched — only_from rules were silently

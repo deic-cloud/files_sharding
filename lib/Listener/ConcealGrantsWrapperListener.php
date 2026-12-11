@@ -74,7 +74,7 @@ class ConcealGrantsWrapperListener implements IEventListener {
 		if (!($event instanceof BeforeFileSystemSetupEvent) || !$this->applies()) {
 			return;
 		}
-		// The user's top-level folders that a visibility rule hides from this
+		// The user's folders (at any depth) that a visibility rule hides from this
 		// client (e.g. Containers from sync clients): concealed from listings too,
 		// not only refused on access (FolderFilterPlugin) - a client shown a folder
 		// it then cannot open logs errors or takes it for deleted on the server.
@@ -93,7 +93,7 @@ class ConcealGrantsWrapperListener implements IEventListener {
 					try {
 						foreach ($sharding->getFolders($parts[0]) as $rule) {
 							$folder = trim((string)$rule->getFolder(), '/');
-							if ($folder !== '' && !str_contains($folder, '/')
+							if ($folder !== ''
 								&& !$sharding->isFolderVisibleFrom($parts[0], '/' . $folder, $clientIp, $userAgent)) {
 								$extra[] = 'files/' . $folder;
 							}
