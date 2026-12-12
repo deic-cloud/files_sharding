@@ -15,10 +15,13 @@
 
 <!-- ── Servers ─────────────────────────────────────────────────────── -->
 <h3>Data servers</h3>
-<p class="settings-hint">The servers that hold users' files. Each user lives on one of them (their home server).</p>
-<table id="fsh-servers" style="width:100%;border-collapse:collapse;margin-bottom:1em">
+<p class="settings-hint">The servers that hold users' files. Each user lives on one of them (their home server).
+<?php if ($_['own_server_id'] > 0): ?>This server is ID <strong><?php p($_['own_server_id']); ?></strong> (<code>files_sharding_server_id</code> in config.php).
+<?php else: ?><strong>This server has no ID</strong>: set <code>files_sharding_server_id</code> in config.php to its ID below.<?php endif; ?></p>
+<table id="fsh-servers" data-own-id="<?php p($_['own_server_id']); ?>" style="width:100%;border-collapse:collapse;margin-bottom:1em">
  <thead>
   <tr>
+   <th title="The server's ID in the registry; each server's config.php names its own ID (files_sharding_server_id)">ID</th>
    <th title="Public address of the server; users' browsers, sync and WebDAV clients connect here">URL</th>
    <th title="Address on the internal network, used for calls between the servers (empty: the public URL)">Internal URL</th>
    <th title="Subject of the server's certificate, for calls between the servers authenticated by certificate">X.509 DN</th>

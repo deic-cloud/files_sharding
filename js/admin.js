@@ -29,7 +29,9 @@ function renderServers() {
   tb.innerHTML = '';
   servers.forEach(s => {
     const tr = document.createElement('tr');
+    const own = String(s.id) === document.getElementById('fsh-servers').dataset.ownId;
     tr.innerHTML = `
+      <td${own ? ' title="This server" style="font-weight:bold"' : ''}>${e(String(s.id))}</td>
       <td><a href="${e(s.url)}" target="_blank">${e(s.url)}</a></td>
       <td>${e(s.internal_url||'')}</td>
       <td style="font-size:.85em;word-break:break-all">${e(s.x509_dn||'')}</td>
