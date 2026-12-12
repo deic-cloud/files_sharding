@@ -35,10 +35,10 @@ function renderServers() {
       <td style="font-size:.85em;word-break:break-all">${e(s.x509_dn||'')}</td>
       <td>${e(s.site||'')}</td>
       <td class="fsh-regex">${s.user_regex ? e(s.user_regex) : '<span style="color:var(--color-text-maxcontrast,#aaa)">—</span>'}</td>
-      <td>${s.free_gb != null ? s.free_gb : '—'}</td>
+      <td>${s.free_gb ? s.free_gb : '<span title="No report received from this server" style="color:var(--color-text-maxcontrast,#aaa)">—</span>'}</td>
       <td>
-        <button data-id="${s.id}" class="fsh-edit-server" title="Edit" type="button">✏️</button>
-        <button data-id="${s.id}" class="fsh-del-server" title="Delete" type="button">🗑️</button>
+        <button data-id="${s.id}" class="fsh-edit-server button icon-rename" title="Edit" aria-label="Edit" type="button"></button>
+        <button data-id="${s.id}" class="fsh-del-server button icon-delete" title="Delete" aria-label="Delete" type="button"></button>
       </td>`;
     tb.appendChild(tr);
   });
@@ -217,7 +217,7 @@ document.getElementById('fsh-user-lookup').addEventListener('click', async () =>
   msg.style.color = 'var(--color-main-text,#000)';
   msg.textContent = sid
     ? 'Currently assigned to: ' + (servers.find(s => s.id == sid)?.url ?? 'server ' + sid)
-    : 'No silo assigned yet';
+    : 'No home server assigned yet';
 });
 
 document.getElementById('fsh-user-save').addEventListener('click', async () => {
@@ -225,7 +225,7 @@ document.getElementById('fsh-user-save').addEventListener('click', async () => {
   const serverId = parseInt(document.getElementById('fsh-user-server').value, 10);
   const access   = parseInt(document.getElementById('fsh-user-access').value, 10);
   const msg      = document.getElementById('fsh-user-msg');
-  if (!uid || !serverId) { msg.textContent = 'Fill in user ID and silo'; return; }
+  if (!uid || !serverId) { msg.textContent = 'Fill in user ID and server'; return; }
   const r = await ocsCall('PUT', '/users/' + encodeURIComponent(uid) + '/server',
     { serverId, access });
   msg.style.color = r.ocs?.meta?.status === 'ok'
@@ -240,7 +240,7 @@ document.getElementById('fsh-test-btn').addEventListener('click', () => {
   const uid = document.getElementById('fsh-test-uid').value.trim();
   const out = document.getElementById('fsh-test-result');
   if (!uid) { out.textContent = 'Enter a user ID first.'; return; }
-  if (servers.length === 0) { out.textContent = 'No silos registered.'; return; }
+  if (servers.length === 0) { out.textContent = 'No servers registered.'; return; }
 
   const byFreeDesc = (a, b) => (b.free_gb ?? 0) - (a.free_gb ?? 0);
 

@@ -17,13 +17,13 @@ class ListServers extends Command {
 
 	protected function configure(): void {
 		$this->setName('files_sharding:server:list')
-			->setDescription('List registered silo servers');
+			->setDescription('List the registered data servers');
 	}
 
 	protected function execute(InputInterface $input, OutputInterface $output): int {
 		$servers = $this->shardingService->getAllServers();
 		if (empty($servers)) {
-			$output->writeln('<comment>No silo servers registered.</comment>');
+			$output->writeln('<comment>No data servers registered.</comment>');
 			return 0;
 		}
 

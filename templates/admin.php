@@ -14,12 +14,17 @@
 </form>
 
 <!-- ── Servers ─────────────────────────────────────────────────────── -->
-<h3>Silo servers</h3>
+<h3>Data servers</h3>
+<p class="settings-hint">The servers that hold users' files. Each user lives on one of them (their home server).</p>
 <table id="fsh-servers" style="width:100%;border-collapse:collapse;margin-bottom:1em">
  <thead>
   <tr>
-   <th>URL</th><th>Internal URL</th><th>X.509 DN</th><th>Site</th>
-   <th>User regex</th><th>Free (GB)</th><th></th>
+   <th title="Public address of the server; users' browsers, sync and WebDAV clients connect here">URL</th>
+   <th title="Address on the internal network, used for calls between the servers (empty: the public URL)">Internal URL</th>
+   <th title="Subject of the server's certificate, for calls between the servers authenticated by certificate">X.509 DN</th>
+   <th title="Where the server is, for information">Site</th>
+   <th title="New users whose ID matches this pattern get this server as their home server">User regex</th>
+   <th title="Free disk space in the server's data folder, in GB, reported by the server itself every hour. — : no report received">Free (GB)</th><th></th>
   </tr>
  </thead>
  <tbody></tbody>
@@ -29,15 +34,15 @@
  <summary style="cursor:pointer;font-weight:bold">Add / edit server</summary>
  <form id="fsh-server-form" style="display:grid;grid-template-columns:1fr 1fr;gap:.5em 1em;margin-top:.5em;max-width:700px">
   <input type="hidden" id="fsh-server-id" value="">
-  <label>URL<br><input type="url" id="fsh-s-url" placeholder="https://silo.example.org" style="width:100%"></label>
+  <label>URL<br><input type="url" id="fsh-s-url" placeholder="https://data1.example.org" style="width:100%"></label>
   <label>Internal URL (optional)<br><input type="url" id="fsh-s-iurl" placeholder="http://10.0.0.2" style="width:100%"></label>
-  <label>X.509 DN (optional)<br><input type="text" id="fsh-s-dn" placeholder="CN=silo,O=Example" style="width:100%"></label>
+  <label>X.509 DN (optional)<br><input type="text" id="fsh-s-dn" placeholder="CN=data1,O=Example" style="width:100%"></label>
   <label>Site (optional)<br><input type="text" id="fsh-s-site" placeholder="Copenhagen" style="width:100%"></label>
-  <label style="grid-column:1/-1">Description (optional)<br><input type="text" id="fsh-s-desc" placeholder="Primary Copenhagen silo" style="width:100%"></label>
+  <label style="grid-column:1/-1">Description (optional)<br><input type="text" id="fsh-s-desc" placeholder="Primary Copenhagen server" style="width:100%"></label>
   <label style="grid-column:1/-1">
    User regex (optional PCRE, e.g. <code>/@sdu\.dk$/</code>)<br>
    <input type="text" id="fsh-s-regex" placeholder="/@example\.org$/" style="width:100%;font-family:monospace">
-   <small>When set, new users whose ID matches are auto-assigned here (falls back to free-space if no silo matches).</small>
+   <small>When set, new users whose ID matches are auto-assigned here (if no server matches, the one with the most free space is used).</small>
   </label>
   <div style="grid-column:1/-1">
    <button type="submit" class="primary">Save server</button>
@@ -47,11 +52,11 @@
 </details>
 
 <!-- ── User assignment overview ─────────────────────────────────────── -->
-<h3>User → silo assignments</h3>
+<h3>Users' home servers</h3>
 <div style="display:flex;gap:.5em;align-items:center;margin-bottom:.5em;flex-wrap:wrap">
- <label>Filter by silo:
+ <label>Filter by server:
   <select id="fsh-list-server" style="width:220px">
-   <option value="0">All silos</option>
+   <option value="0">All servers</option>
   </select>
  </label>
  <button id="fsh-list-reload" type="button">Reload</button>
@@ -59,7 +64,7 @@
 </div>
 <table id="fsh-users" style="width:100%;border-collapse:collapse;margin-bottom:.5em">
  <thead>
-  <tr><th>User ID</th><th>Silo</th><th>Site</th><th>Access</th><th></th></tr>
+  <tr><th>User ID</th><th>Server</th><th>Site</th><th>Access</th><th></th></tr>
  </thead>
  <tbody><tr><td colspan="5" style="text-align:center;padding:.5em;color:var(--color-text-maxcontrast,#888)">Loading…</td></tr></tbody>
 </table>
@@ -69,7 +74,7 @@
 <h3>Assign / move a user</h3>
 <div style="display:flex;gap:.5em;align-items:flex-end;flex-wrap:wrap;margin-bottom:.5em">
  <label>User ID<br><input type="text" id="fsh-user-id" placeholder="alice@sdu.dk" style="width:220px"></label>
- <label>Silo<br>
+ <label>Server<br>
   <select id="fsh-user-server" style="width:260px">
    <option value="">(unassigned)</option>
   </select>
@@ -87,7 +92,7 @@
 
 <!-- ── Regex tester ─────────────────────────────────────────────────── -->
 <h3>Auto-assignment preview</h3>
-<p class="settings-hint">Enter a user ID to see which silo the auto-assign logic would pick.</p>
+<p class="settings-hint">Enter a user ID to see which server the automatic placement would pick.</p>
 <div style="display:flex;gap:.5em;align-items:flex-end;flex-wrap:wrap;margin-bottom:.5em">
  <label>User ID<br><input type="text" id="fsh-test-uid" placeholder="alice@sdu.dk" style="width:220px"></label>
  <button id="fsh-test-btn" type="button">Preview assignment</button>
