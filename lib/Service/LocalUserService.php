@@ -39,7 +39,7 @@ class LocalUserService {
 		$password = '';
 		if ($user === null) {
 			$password = bin2hex(random_bytes(32));
-			$user = $this->userManager->createUser($userId, $password);
+			$user = $this->createKeepingData($userId, $password);
 			if ($user === false || $user === null) {
 				throw new \RuntimeException("Could not create local account {$userId}");
 			}
@@ -56,6 +56,37 @@ class LocalUserService {
 			$user->setQuota($quota);
 		}
 		return ['user' => $user, 'created' => $created, 'password' => $password];
+	}
+
+	/**
+	 * createUser() refuses a uid whose data folder already exists ("files already exist for this
+	 * user") - the case of a migration that copies the data before the account is made. Move the
+	 * folder aside for the moment of creation and put it back; Nextcloud creates nothing in it
+	 * until the first login, so nothing is lost or merged.
+	 */
+	private function createKeepingData(string $userId, string $password): IUser|false|null {
+		$dataDir = rtrim((string)$this->config->getSystemValue('datadirectory', \OC::$SERVERROOT . '/data'), '/');
+		$dir = $dataDir . '/' . $userId;
+		$aside = null;
+		if ($userId !== '' && !str_contains($userId, '/') && is_dir($dir) && !is_link($dir)) {
+			$aside = $dir . '.aside-' . bin2hex(random_bytes(4));
+			if (!rename($dir, $aside)) {
+				throw new \RuntimeException("Could not move {$dir} aside to create the account");
+			}
+		}
+		try {
+			return $this->userManager->createUser($userId, $password);
+		} finally {
+			if ($aside !== null) {
+				if (is_dir($dir)) {
+					// unexpected: something was created meanwhile; keep it next to the data
+					rename($dir, $dir . '.created-' . bin2hex(random_bytes(4)));
+				}
+				if (!rename($aside, $dir)) {
+					throw new \RuntimeException("Could not move {$aside} back to {$dir}");
+				}
+			}
+		}
 	}
 
 	/**
