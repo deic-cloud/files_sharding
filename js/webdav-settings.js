@@ -16,10 +16,16 @@
 		var h = document.createElement('h3');
 		h.textContent = 'WebDAV';
 		box.appendChild(h);
+		// Sync clients (Nextcloud desktop and mobile apps) want the plain address of the
+		// user's home server - the page is served from it after login.
+		var sp = document.createElement('p');
+		sp.textContent = t('files_sharding', 'Desktop and mobile apps (sync clients): add an account with this server address:');
+		box.appendChild(sp);
+		box.appendChild(FilesShardingWebDav.copyRow(t('files_sharding', 'Sync clients'), window.location.origin + (OC.webroot || '')));
 		var p = document.createElement('p');
 		p.textContent = t('files_sharding', 'Reach your files from other programs, such as curl or Cyberduck:');
 		box.appendChild(p);
-		box.appendChild(FilesShardingWebDav.copyRow(t('files_sharding', 'Server'), i.url));
+		box.appendChild(FilesShardingWebDav.copyRow(t('files_sharding', 'WebDAV'), i.url));
 		box.appendChild(FilesShardingWebDav.copyRow(t('files_sharding', 'Username'), i.user));
 		var pw = document.createElement('p');
 		pw.className = 'fsh-webdav-note';
