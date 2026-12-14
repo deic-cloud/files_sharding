@@ -34,7 +34,10 @@ class LocalUserService {
 	 *         plaintext of a NEW account's generated password, '' otherwise
 	 */
 	public function ensure(string $userId, string $displayName = '', string $email = '', string $quota = ''): array {
-		$user = $this->userManager->get($userId);
+		// Strict by uid: get() - and even the backends' userExists() - fall back to e-mail
+		// and could return ANOTHER account (whose e-mail is this uid), which would then get
+		// this user's name and e-mail.
+		$user = $this->accountExists($userId) ? $this->userManager->getExistingUser($userId) : null;
 		$created = false;
 		$password = '';
 		if ($user === null) {
@@ -46,16 +49,57 @@ class LocalUserService {
 			$this->config->setUserValue($userId, 'files_sharding', 'session_pw', $this->crypto->encrypt($password));
 			$created = true;
 		}
-		if ($displayName !== '' && $user->getDisplayName() !== $displayName) {
-			$user->setDisplayName($displayName);
+		// A uid that is also ANOTHER account's e-mail address is "shadowed": every IUser call
+		// on it resolves to that other account. Setting name/e-mail/quota would change the
+		// other account - leave them, and report it.
+		if (!$this->isShadowed($userId)) {
+			if ($displayName !== '' && $user->getDisplayName() !== $displayName) {
+				$user->setDisplayName($displayName);
+			}
+			if ($email !== '' && $user->getEMailAddress() !== $email) {
+				$user->setEMailAddress($email);
+			}
+			if ($quota !== '' && $user->getQuota() !== $quota) {
+				$user->setQuota($quota);
+			}
 		}
-		if ($email !== '' && $user->getEMailAddress() !== $email) {
-			$user->setEMailAddress($email);
+		return ['user' => $user, 'created' => $created, 'password' => $password, 'shadowed' => $this->isShadowed($userId)];
+	}
+
+	/** True if looking up $userId returns ANOTHER account (one whose e-mail is $userId). */
+	public function isShadowed(string $userId): bool {
+		$u = $this->userManager->get($userId);
+		return $u !== null && $u->getUID() !== $userId;
+	}
+
+	/**
+	 * Does an account with exactly this uid exist (database or SAML backend)? Reads the
+	 * tables: IUserManager::get() and the backends' userExists() fall back to e-mail.
+	 */
+	public function accountExists(string $userId): bool {
+		if ($userId === '') {
+			return false;
 		}
-		if ($quota !== '' && $user->getQuota() !== $quota) {
-			$user->setQuota($quota);
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('uid')->from('users')
+			->where($qb->expr()->eq('uid_lower', $qb->createNamedParameter(mb_strtolower($userId))));
+		$cursor = $qb->executeQuery();
+		$found = $cursor->fetch() !== false;
+		$cursor->closeCursor();
+		if ($found) {
+			return true;
 		}
-		return ['user' => $user, 'created' => $created, 'password' => $password];
+		try {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('uid')->from('user_saml_users')
+				->where($qb->expr()->eq('uid', $qb->createNamedParameter($userId)));
+			$cursor = $qb->executeQuery();
+			$found = $cursor->fetch() !== false;
+			$cursor->closeCursor();
+		} catch (\Throwable) {
+			$found = false; // no user_saml on this node
+		}
+		return $found;
 	}
 
 	/**
@@ -75,7 +119,27 @@ class LocalUserService {
 			}
 		}
 		try {
-			return $this->userManager->createUser($userId, $password);
+			try {
+				return $this->userManager->createUser($userId, $password);
+			} catch (\InvalidArgumentException $e) {
+				// The manager also refuses a uid that is ANOTHER account's e-mail address
+				// ("The Login is already being used"). The uid itself is free (checked by
+				// accountExists before we got here): create it in the database backend directly.
+				// Even the database backend's own userExists() falls back to e-mail, so it
+				// refuses too: write the row directly (as storePasswordHash does), with the
+				// password hashed as Nextcloud would.
+				if (str_contains($e->getMessage(), 'already being used') && !$this->accountExists($userId)) {
+					$hash = \OCP\Server::get(\OCP\Security\IHasher::class)->hash($password);
+					$qb = $this->db->getQueryBuilder();
+					$qb->insert('users')->values([
+						'uid'       => $qb->createNamedParameter($userId),
+						'uid_lower' => $qb->createNamedParameter(mb_strtolower($userId)),
+						'password'  => $qb->createNamedParameter($hash),
+					])->executeStatement();
+					return $this->userManager->getExistingUser($userId);
+				}
+				throw $e;
+			}
 		} finally {
 			if ($aside !== null) {
 				if (is_dir($dir)) {

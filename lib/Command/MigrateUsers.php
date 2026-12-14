@@ -120,7 +120,12 @@ class MigrateUsers extends Command {
 
 			try {
 				$user = $this->ensureAccount($userId, $created);
-				$this->applyAttributes($user, (string)($entry['display_name'] ?? ''), (string)($entry['email'] ?? ''));
+				if ($this->localUsers->isShadowed($userId)) {
+					// another account has this uid as its e-mail: name/e-mail would land there
+					$output->writeln("<comment>{$userId}: another account has this as its e-mail address - account made, name and e-mail NOT set (fix by hand)</comment>");
+				} else {
+					$this->applyAttributes($user, (string)($entry['display_name'] ?? ''), (string)($entry['email'] ?? ''));
+				}
 				$hash = $hashes[$userId] ?? '';
 				if ($hash !== '') {
 					$this->localUsers->storePasswordHash($userId, $hash);
@@ -148,9 +153,14 @@ class MigrateUsers extends Command {
 	}
 
 	/** Strict uid match: get() also finds users by e-mail address. */
+	/**
+	 * Strict: the user tables by uid. IUserManager::get() (and the backends' userExists())
+	 * fall back to e-mail addresses, so they can return ANOTHER account whose e-mail is this
+	 * uid (fror@deic.dk has the e-mail fror@dtu.dk) - which made existing accounts look
+	 * missing, and could give the other account this user's name.
+	 */
 	private function exists(string $userId): bool {
-		$user = $this->userManager->get($userId);
-		return $user !== null && $user->getUID() === $userId;
+		return $this->localUsers->accountExists($userId);
 	}
 
 	private function ensureAccount(string $userId, ?bool &$created): IUser {
@@ -163,11 +173,10 @@ class MigrateUsers extends Command {
 			}
 			$created = true;
 		}
-		$user = $this->userManager->get($userId);
-		if ($user === null || $user->getUID() !== $userId) {
+		if (!$this->exists($userId)) {
 			throw new \RuntimeException('could not create the account');
 		}
-		return $user;
+		return $this->userManager->getExistingUser($userId);
 	}
 
 	private function applyAttributes(IUser $user, string $displayName, string $email): void {
