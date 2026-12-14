@@ -9,6 +9,7 @@ use OCA\FilesSharding\Service\InterServerClient;
 use OCA\FilesSharding\Service\LocalUserService;
 use OCA\FilesSharding\Service\ShardingService;
 use OCP\App\IAppManager;
+use OCP\IDBConnection;
 use OCP\IUser;
 use OCP\IUserManager;
 use Symfony\Component\Console\Command\Command;
@@ -40,6 +41,7 @@ class MigrateUsers extends Command {
 		private LocalUserService  $localUsers,
 		private IUserManager      $userManager,
 		private IAppManager       $appManager,
+		private IDBConnection     $db,
 	) {
 		parent::__construct();
 	}
@@ -102,9 +104,12 @@ class MigrateUsers extends Command {
 				continue;
 			}
 
+			// Assigned elsewhere: leave it. An account without any assignment is one an
+			// earlier run made but did not finish placing (everyone else is assigned, the
+			// master's residents included): carry on and place it.
 			$current = $this->shardingService->getUserServer($userId);
-			if ($current !== null ? $current->getId() !== $server->getId() : $this->exists($userId)) {
-				$output->writeln("<comment>{$userId}: already lives on " . ($current?->getUrl() ?? 'the master') . ", not {$home} - left as is</comment>");
+			if ($current !== null && $current->getId() !== $server->getId()) {
+				$output->writeln("<comment>{$userId}: already lives on " . $current->getUrl() . ", not {$home} - left as is</comment>");
 				$count['conflict']++;
 				continue;
 			}
@@ -124,6 +129,15 @@ class MigrateUsers extends Command {
 				$count[$created ? 'created' : 'existing']++;
 				$output->writeln(($created ? 'created ' : 'updated ') . "{$userId} -> {$home}", OutputInterface::VERBOSITY_VERBOSE);
 			} catch (\Throwable $e) {
+				// A database error (e.g. a deadlock with cron) can leave the connection inside a
+				// broken transaction; roll it back, or every following user fails too.
+				while ($this->db->inTransaction()) {
+					try {
+						$this->db->rollBack();
+					} catch (\Throwable) {
+						break;
+					}
+				}
 				$output->writeln("<error>{$userId}: {$e->getMessage()}</error>");
 				$count['failed']++;
 			}
