@@ -69,12 +69,6 @@
 		label.setAttribute('aria-label', label.title)
 		label.innerHTML = downloadIcon
 		if (!st.password) { label.href = value }
-		// The address as plain text (a link without a password), not an input field.
-		var shown = document.createElement(st.password ? 'code' : 'a')
-		shown.className = 'fsh-dl-url'
-		shown.textContent = value
-		shown.title = (st.password ? tr('Download as Zip archive (curl command)') : tr('Download as Zip archive')) + ': ' + value
-		if (!st.password) { shown.href = value }
 		var btn = document.createElement('button')
 		btn.type = 'button'
 		btn.className = 'fsh-dl-copy'
@@ -87,12 +81,11 @@
 			setTimeout(function () { btn.innerHTML = copyIcon }, 1200)
 		})
 		box.appendChild(label)
-		box.appendChild(shown)
 		box.appendChild(btn)
 		if (st.password) {
 			var hint = document.createElement('span')
 			hint.className = 'fsh-dl-hint'
-			hint.textContent = tr('Replace PASSWORD by the link\'s password. Single files: "Copy download link" in a file\'s menu.')
+			hint.textContent = tr('The copy button copies a curl command: replace PASSWORD by the link\'s password. Single files: "Copy download link" in a file\'s menu.')
 			box.appendChild(hint)
 		}
 		el.appendChild(box)
