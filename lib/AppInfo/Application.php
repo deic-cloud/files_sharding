@@ -52,7 +52,38 @@ class Application extends App implements IBootstrap {
 		parent::__construct(self::APP_ID, $urlParams);
 	}
 
+	/**
+	 * Workaround for clients that upload the same file several times at once
+	 * (Cyberduck 8.3 "edit": 2-3 simultaneous PUTs per save, the extra ones get
+	 * 423 Locked). For a request whose User-Agent contains one of the strings in
+	 * system config 'files_sharding.no_locking_user_agents' (e.g. ['Cyberduck/']),
+	 * Nextcloud's file locking is off - the core's own no-op provider, as with
+	 * filelocking.enabled=false - so such duplicates overwrite each other, as on
+	 * the old service. Unset/empty: nothing changes. Lift it by removing the
+	 * config value once the client is fixed.
+	 */
+	private static function noLockingForListedClients(): void {
+		$ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+		if ($ua === '' || \OC::$CLI) {
+			return;
+		}
+		try {
+			$list = \OCP\Server::get(\OCP\IConfig::class)->getSystemValue('files_sharding.no_locking_user_agents', []);
+			$list = is_string($list) ? [$list] : (is_array($list) ? $list : []);
+			foreach ($list as $needle) {
+				if (is_string($needle) && $needle !== '' && str_contains($ua, $needle)) {
+					\OC::$server->registerService(\OCP\Lock\ILockingProvider::class,
+						static fn () => new \OC\Lock\NoopLockingProvider());
+					return;
+				}
+			}
+		} catch (\Throwable) {
+			// never break a request over this
+		}
+	}
+
 	public function register(IRegistrationContext $context): void {
+		self::noLockingForListedClients();
 		$context->registerEventListener(AddContentSecurityPolicyEvent::class, CspListener::class);
 		$context->registerEventListener(UserLoggedInEvent::class, PostLoginListener::class);
 		$context->registerEventListener(UserLoggedInEvent::class, \OCA\FilesSharding\Listener\SamlLoginListener::class);

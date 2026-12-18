@@ -82,6 +82,14 @@ occ files_sharding:server:list
 occ files_sharding:user:list [--server=1]
 ```
 
+## Workaround: no file locking for listed clients
+
+```php
+'files_sharding.no_locking_user_agents' => ['Cyberduck/'],
+```
+
+A request whose User-Agent contains one of these strings runs without Nextcloud's file locking (`Application::noLockingForListedClients()`, which swaps in core's own `NoopLockingProvider` for that request, as `filelocking.enabled = false` does). Reason: Cyberduck 8.3's "edit" uploads the same file two or three times at once on each save; with locking the extra uploads get `423 Locked` and Cyberduck reports a failed upload (sometimes all of them fail). Without locking they overwrite each other with the same contents, as on the old service. Other clients keep locking. Unset/empty: off. **Remove the value once Cyberduck is fixed** (reported to iterate-ch, December 2026).
+
 ## Account policy (`Service/AccountPolicy.php`)
 
 Cluster-wide facts about accounts, kept on the master; silos ask the master over the internal API (`internal/restricted-users`, `internal/users/{uid}/wayf`, shared-secret auth) and cache the answers.
