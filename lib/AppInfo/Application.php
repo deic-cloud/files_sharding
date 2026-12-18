@@ -56,6 +56,7 @@ class Application extends App implements IBootstrap {
 		$context->registerEventListener(AddContentSecurityPolicyEvent::class, CspListener::class);
 		$context->registerEventListener(UserLoggedInEvent::class, PostLoginListener::class);
 		$context->registerEventListener(UserLoggedInEvent::class, \OCA\FilesSharding\Listener\SamlLoginListener::class);
+		$context->registerEventListener(\OCP\User\Events\UserFirstTimeLoggedInEvent::class, \OCA\FilesSharding\Listener\AccessGateListener::class);
 		$context->registerEventListener(UserLoggedInWithCookieEvent::class, PostLoginListener::class);
 		$context->registerEventListener(UserLoggedInEvent::class, SyncExternalSharesListener::class);
 		$context->registerEventListener(UserLoggedInWithCookieEvent::class, SyncExternalSharesListener::class);

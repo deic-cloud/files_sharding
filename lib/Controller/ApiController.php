@@ -34,6 +34,7 @@ class ApiController extends OCSController {
 		private \OCP\Files\IRootFolder $rootFolder,
 		private \OCA\FilesSharding\Service\LinkPolicy $linkPolicy,
 		private \OCA\FilesSharding\Service\AccountPolicy $accountPolicy,
+		private \OCA\FilesSharding\Service\AccessRequestService $accessRequests,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -425,6 +426,30 @@ class ApiController extends OCSController {
 		return new DataResponse(['ids' => $this->fanout->fanoutShareIdsForOwner($uid)]);
 	}
 
+
+	// ── Access requests of new accounts outside the open domains (admin only) ─
+
+	public function getAccessRequests(): DataResponse {
+		return new DataResponse([
+			'enabled'  => $this->accessRequests->isEnabled(),
+			'master'   => $this->shardingService->isMaster(),
+			'suffixes' => $this->accessRequests->openSuffixes(),
+			'requests' => $this->shardingService->isMaster() ? $this->accessRequests->listRequests() : [],
+		]);
+	}
+
+	public function decideAccessRequest(string $uid, string $decision): DataResponse {
+		if (!$this->shardingService->isMaster()) {
+			return new DataResponse(['message' => 'Access requests are handled on the master server.'], 409);
+		}
+		$ok = match ($decision) {
+			'approve' => $this->accessRequests->approve($uid),
+			'decline' => $this->accessRequests->decline($uid),
+			default => false,
+		};
+		return $ok ? new DataResponse(['requests' => $this->accessRequests->listRequests()])
+			: new DataResponse(['message' => 'No access request for ' . $uid], 404);
+	}
 
 	// ── Accounts restricted to known addresses (admin only) ──────────────────
 

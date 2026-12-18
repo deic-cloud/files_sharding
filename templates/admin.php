@@ -3,6 +3,11 @@
 /** @var array $_ */
 ?>
 <div id="fsh-admin" class="section">
+<!-- ── Access requests ─────────────────────────────────────────────── -->
+<h3>Access requests</h3>
+<p class="settings-hint" id="fsh-ar-hint"></p>
+<ul id="fsh-ar-list" style="margin-bottom:1.5em;padding:0;list-style:none"></ul>
+
 <!-- ── Accounts restricted to known addresses ─────────────────────── -->
 <h3>Accounts restricted to known addresses</h3>
 <p class="settings-hint">These accounts can only be used from the addresses below - in the browser and over WebDAV, also with device passwords. Use it for the admin account, privileged service accounts and test accounts. The addresses are the <code>adminips</code> setting in config.php; the list is kept on the master and applies on every server.</p>

@@ -90,6 +90,19 @@ Cluster-wide facts about accounts, kept on the master; silos ask the master over
 
 **WAYF login.** Whether an account has ever logged in through SAML (WAYF) on the master: recorded at that login (`SamlLoginListener`, user value `files_sharding/wayf_login`), backfilled once from user_saml's accounts. The account backend alone cannot tell, as migrated accounts are ordinary database accounts until their first WAYF login, and silos hold plain copies. Used by user_pods to decide who may start containers.
 
+## Access on request for new federated accounts (`Service/AccessRequestService.php`)
+
+Master only, off unless configured:
+
+```php
+'files_sharding.open_signup_suffixes' => ['.dk'],              // domains let straight in
+'files_sharding.access_request_notify' => ['admin@example.org'], // who is told of a request
+```
+
+A **new** account at its first SAML login (no earlier SAML login recorded, no home server) whose ID's domain (`user@domain`, the eppn scope) does not end in one of the suffixes is disabled at once (`AccessGateListener`, on user_saml's `UserFirstTimeLoggedInEvent` in the assertion consumer) and sent to a public form (`/apps/files_sharding/access-request?t=<signed token, 30 days>`): why they need access, their collaborator or project here, and an e-mail address. The request is mailed to the notify list and shown under **Access requests** on the admin page (also `occ files_sharding:access-requests [--approve UID | --decline UID]`). Approve enables the account; decline keeps it disabled; both mail the person. Logging in again while pending or declined leads back to the form.
+
+Never gated: existing accounts (all earlier SAML accounts are marked, migrated ones have a home server), domains in the list, and anyone whose login is on its way to accepting a valid user_group_admin invitation (the inviter vouches; a gated account is then enabled). State is kept as user preferences (`access_state` = pending | approved | declined, plus the request's fields).
+
 ## Login clients for pods (`Service/OidcClients.php`)
 
 With the OpenID Connect provider app (`oidc`, H2CK) enabled on the master, services can log people in with their ScienceData accounts. `internal/oidc/clients` (POST name, redirect_uri, gid) creates a confidential client with that one redirect URI, restricted to the group `gid` - the provider's own check: only members get a token; `internal/oidc/clients/delete` (POST client_id) removes it. Both shared-secret, master only. The answer carries the client's id and secret and the provider's addresses (issuer = the master). Used by user_pods for group pods (Overleaf). The provider has no API for other apps, so its entity classes are used directly (guarded; checked against oidc 2.6.x). Set `oidc allow_user_settings=no`, or users are asked to consent for each pod. Its authorize/consent pages are master-served (RedirectMiddleware::isMasterServedPath).

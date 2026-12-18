@@ -6,6 +6,9 @@ return [
 	'routes' => [
 		// Silo-side token exchange — browser lands here after master redirect
 		['name' => 'login#exchange',     'url' => '/login',        'verb' => 'GET'],
+		// Access on request for new accounts outside the open domains (public form)
+		['name' => 'access_request#show',   'url' => '/access-request', 'verb' => 'GET'],
+		['name' => 'access_request#submit', 'url' => '/access-request', 'verb' => 'POST'],
 		// Master-side post-login dispatcher — browser lands here (via redirect_url,
 		// which survives the SAML/WAYF round-trip) and gets a fresh token + silo bounce
 		['name' => 'login#dispatch',     'url' => '/dispatch',     'verb' => 'GET'],
@@ -91,6 +94,9 @@ return [
 		// Accounts restricted to known addresses (admin only)
 		['name' => 'api#getRestrictedUsers', 'url' => '/api/v1/restricted-users', 'verb' => 'GET'],
 		['name' => 'api#setRestrictedUsers', 'url' => '/api/v1/restricted-users', 'verb' => 'PUT'],
+		// Access requests of new accounts outside the open domains (admin only, master)
+		['name' => 'api#getAccessRequests',   'url' => '/api/v1/access-requests',               'verb' => 'GET'],
+		['name' => 'api#decideAccessRequest', 'url' => '/api/v1/access-requests/{uid}/{decision}', 'verb' => 'POST'],
 		['name' => 'api#addServer',    'url' => '/api/v1/servers',          'verb' => 'POST'],
 		['name' => 'api#updateServer', 'url' => '/api/v1/servers/{id}',     'verb' => 'PUT'],
 		['name' => 'api#deleteServer', 'url' => '/api/v1/servers/{id}',     'verb' => 'DELETE'],

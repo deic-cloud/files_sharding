@@ -324,5 +324,56 @@ document.getElementById('fsh-ru-list').addEventListener('click', ev => {
 });
 
 loadRestricted();
+
+// ── Access requests ───────────────────────────────────────────────────────────
+
+function renderAccessRequests(d) {
+  const hint = document.getElementById('fsh-ar-hint');
+  const ul = document.getElementById('fsh-ar-list');
+  ul.innerHTML = '';
+  if (!d.master) { hint.textContent = 'Access requests are handled on the master server.'; return; }
+  hint.innerHTML = d.enabled
+    ? 'New accounts from outside <code>' + d.suffixes.map(e).join('</code>, <code>') + '</code> (files_sharding.open_signup_suffixes) are disabled at their first login and must ask for access. Approve enables the account; decline keeps it disabled. Both send the person an e-mail.'
+    : 'Off: files_sharding.open_signup_suffixes is not set in config.php, so every new account is active at once.';
+  if (!d.requests.length) {
+    ul.innerHTML = '<li style="color:var(--color-text-maxcontrast,#888)">No open requests.</li>';
+    return;
+  }
+  d.requests.forEach(r => {
+    const li = document.createElement('li');
+    li.style.cssText = 'border-bottom:1px solid var(--color-border,#ddd);padding:.5em 0';
+    const when = r.submitted ? 'asked ' + new Date(r.submitted * 1000).toLocaleString() : 'first login ' + new Date(r.since * 1000).toLocaleString() + ' - <em>no request sent yet</em>';
+    li.innerHTML = '<strong>' + e(r.name) + '</strong> <code>' + e(r.uid) + '</code> ' + (r.email ? '&lt;' + e(r.email) + '&gt; ' : '')
+      + '<span class="fsh-ar-state">' + (r.state === 'declined' ? '(declined) ' : '') + when + '</span>'
+      + (r.reason ? '<div style="white-space:pre-wrap;margin:.3em 0"><em>Why:</em> ' + e(r.reason) + '</div>' : '')
+      + (r.contact ? '<div><em>Collaborator/project:</em> ' + e(r.contact) + '</div>' : '')
+      + '<div style="margin-top:.3em;display:flex;gap:.5em">'
+      + '<button type="button" class="primary fsh-ar-do" data-uid="' + e(r.uid) + '" data-d="approve">Approve</button>'
+      + (r.state === 'declined' ? '' : '<button type="button" class="fsh-ar-do" data-uid="' + e(r.uid) + '" data-d="decline">Decline</button>')
+      + '</div>';
+    ul.appendChild(li);
+  });
+}
+
+async function loadAccessRequests() {
+  const r = await ocsCall('GET', '/access-requests');
+  if (r.ocs?.meta?.status === 'ok') { renderAccessRequests(r.ocs.data); }
+}
+
+document.getElementById('fsh-ar-list').addEventListener('click', async ev => {
+  const b = ev.target.closest('.fsh-ar-do');
+  if (!b) { return; }
+  const verb = b.dataset.d === 'approve' ? 'Approve' : 'Decline';
+  if (!confirm(verb + ' the access request of ' + b.dataset.uid + '? The person gets an e-mail.')) { return; }
+  const r = await ocsCall('POST', '/access-requests/' + encodeURIComponent(b.dataset.uid) + '/' + b.dataset.d);
+  if (r.ocs?.meta?.status === 'ok') {
+    status(verb === 'Approve' ? 'Approved: ' + b.dataset.uid : 'Declined: ' + b.dataset.uid, true);
+    loadAccessRequests();
+  } else {
+    status(r.ocs?.data?.message || verb + ' failed', false);
+  }
+});
+
+loadAccessRequests();
 loadServers().then(() => loadUserList(0));
 })();
