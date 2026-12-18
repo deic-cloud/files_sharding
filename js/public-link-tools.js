@@ -61,20 +61,20 @@
 		box.className = 'fsh-dl'
 		var label = document.createElement('span')
 		label.className = 'fsh-dl-label'
-		label.textContent = st.password ? tr('Download this folder as zip with curl:') : tr('Download this folder as zip:')
-		var input = document.createElement('input')
-		input.className = 'fsh-dl-url'
-		input.type = 'text'
-		input.readOnly = true
-		input.value = value
-		input.addEventListener('focus', function () { input.select() })
+		label.textContent = tr('Download as zip file:')
+		// The address as plain text (a link without a password), not an input field.
+		var shown = document.createElement(st.password ? 'code' : 'a')
+		shown.className = 'fsh-dl-url'
+		shown.textContent = value
+		shown.title = value
+		if (!st.password) { shown.href = value }
 		var btn = document.createElement('button')
 		btn.type = 'button'
 		btn.className = 'fsh-dl-copy'
 		btn.textContent = tr('Copy')
 		btn.addEventListener('click', function () { copy(value) })
 		box.appendChild(label)
-		box.appendChild(input)
+		box.appendChild(shown)
 		box.appendChild(btn)
 		if (st.password) {
 			var hint = document.createElement('span')
