@@ -49,6 +49,7 @@
 		return st.password ? curl(url, isFolder ? (node.basename || 'folder') + '.zip' : '') : url
 	}
 
+	var copyIcon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z"/></svg>'
 	var linkIcon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3.9,12C3.9,10.29 5.29,8.9 7,8.9H11V7H7A5,5 0 0,0 2,12A5,5 0 0,0 7,17H11V15.1H7C5.29,15.1 3.9,13.71 3.9,12M8,13H16V11H8V13M17,7H13V8.9H17C18.71,8.9 20.1,10.29 20.1,12C20.1,13.71 18.71,15.1 17,15.1H13V17H17A5,5 0 0,0 22,12A5,5 0 0,0 17,7Z" /></svg>'
 
 	function drawHeader(el, folder) {
@@ -61,7 +62,7 @@
 		box.className = 'fsh-dl'
 		var label = document.createElement('span')
 		label.className = 'fsh-dl-label'
-		label.textContent = tr('Download as zip file:')
+		label.textContent = tr('Download as Zip archive:')
 		// The address as plain text (a link without a password), not an input field.
 		var shown = document.createElement(st.password ? 'code' : 'a')
 		shown.className = 'fsh-dl-url'
@@ -71,8 +72,14 @@
 		var btn = document.createElement('button')
 		btn.type = 'button'
 		btn.className = 'fsh-dl-copy'
-		btn.textContent = tr('Copy')
-		btn.addEventListener('click', function () { copy(value) })
+		btn.title = st.password ? tr('Copy command') : tr('Copy link')
+		btn.setAttribute('aria-label', btn.title)
+		btn.innerHTML = copyIcon
+		btn.addEventListener('click', function () {
+			copy(value)
+			btn.textContent = '\u2713'
+			setTimeout(function () { btn.innerHTML = copyIcon }, 1200)
+		})
 		box.appendChild(label)
 		box.appendChild(shown)
 		box.appendChild(btn)

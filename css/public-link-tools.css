@@ -1,11 +1,14 @@
 /* files_sharding: download address on public link pages (js/public-link-tools.js) */
-.fsh-dl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 16px 4px; }
-.fsh-dl .fsh-dl-label { font-weight: bold; white-space: nowrap; }
-.fsh-dl .fsh-dl-url { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-	font-family: monospace; font-size: 0.9em; color: var(--color-main-text); background: none; padding: 0; }
+.fsh-dl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 16px 4px; }
+.fsh-dl .fsh-dl-label { font-weight: bold; white-space: nowrap; line-height: 36px; }
+/* the address: one line, cut short with an ellipsis (the full text is in the tooltip and is what Copy copies) */
+.fsh-dl .fsh-dl-url { display: block; flex: 0 1 auto; min-width: 0; max-width: 60ch; margin: 0; padding: 0;
+	overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 36px;
+	font-family: monospace; font-size: 0.9em; color: var(--color-main-text); background: none; border: none; }
 .fsh-dl a.fsh-dl-url:hover { text-decoration: underline; }
-.fsh-dl .fsh-dl-copy { width: auto; margin: 0; min-height: 30px; padding: 0 12px; flex: none; cursor: pointer;
-	background: var(--color-primary-element-light); color: var(--color-primary-element-light-text);
-	border: none; border-radius: var(--border-radius-element, 8px); font-weight: bold; }
-.fsh-dl .fsh-dl-copy:hover { background: var(--color-primary-element-light-hover); }
+/* a small round icon button, as in the public-link popup */
+.fsh-dl .fsh-dl-copy { flex: none; width: 36px; height: 36px; min-height: 36px; margin: 0; padding: 0;
+	display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 50%;
+	background: transparent; color: var(--color-main-text); cursor: pointer; line-height: 0; }
+.fsh-dl .fsh-dl-copy:hover, .fsh-dl .fsh-dl-copy:focus-visible { background: var(--color-background-hover); }
 .fsh-dl .fsh-dl-hint { flex-basis: 100%; color: var(--color-text-maxcontrast); font-size: 0.9em; }
