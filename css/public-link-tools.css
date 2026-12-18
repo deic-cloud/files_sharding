@@ -1,6 +1,8 @@
 /* files_sharding: download address on public link pages (js/public-link-tools.js) */
 .fsh-dl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 16px 4px; }
-.fsh-dl .fsh-dl-label { font-weight: bold; white-space: nowrap; line-height: 36px; }
+.fsh-dl .fsh-dl-icon { flex: none; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center;
+	border-radius: 50%; color: var(--color-main-text); }
+.fsh-dl a.fsh-dl-icon:hover, .fsh-dl a.fsh-dl-icon:focus-visible { background: var(--color-background-hover); }
 /* the address: one line, cut short with an ellipsis (the full text is in the tooltip and is what Copy copies) */
 .fsh-dl .fsh-dl-url { display: block; flex: 0 1 auto; min-width: 0; max-width: 60ch; margin: 0; padding: 0;
 	overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 36px;

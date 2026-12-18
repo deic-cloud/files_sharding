@@ -49,6 +49,7 @@
 		return st.password ? curl(url, isFolder ? (node.basename || 'folder') + '.zip' : '') : url
 	}
 
+	var downloadIcon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></svg>'
 	var copyIcon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z"/></svg>'
 	var linkIcon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3.9,12C3.9,10.29 5.29,8.9 7,8.9H11V7H7A5,5 0 0,0 2,12A5,5 0 0,0 7,17H11V15.1H7C5.29,15.1 3.9,13.71 3.9,12M8,13H16V11H8V13M17,7H13V8.9H17C18.71,8.9 20.1,10.29 20.1,12C20.1,13.71 18.71,15.1 17,15.1H13V17H17A5,5 0 0,0 22,12A5,5 0 0,0 17,7Z" /></svg>'
 
@@ -60,14 +61,19 @@
 		el.innerHTML = ''
 		var box = document.createElement('div')
 		box.className = 'fsh-dl'
-		var label = document.createElement('span')
-		label.className = 'fsh-dl-label'
-		label.textContent = tr('Download as Zip archive:')
+		// A download icon in place of a text label; its title says what the address is.
+		// Without a password it is itself the download link.
+		var label = document.createElement(st.password ? 'span' : 'a')
+		label.className = 'fsh-dl-icon'
+		label.title = st.password ? tr('Download as Zip archive (curl command)') : tr('Download as Zip archive')
+		label.setAttribute('aria-label', label.title)
+		label.innerHTML = downloadIcon
+		if (!st.password) { label.href = value }
 		// The address as plain text (a link without a password), not an input field.
 		var shown = document.createElement(st.password ? 'code' : 'a')
 		shown.className = 'fsh-dl-url'
 		shown.textContent = value
-		shown.title = value
+		shown.title = (st.password ? tr('Download as Zip archive (curl command)') : tr('Download as Zip archive')) + ': ' + value
 		if (!st.password) { shown.href = value }
 		var btn = document.createElement('button')
 		btn.type = 'button'
