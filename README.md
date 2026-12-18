@@ -387,9 +387,9 @@ an SSO hop) is not redirected, and sees core's own "not found".
 
 ### Addresses for scripts on public link pages
 
-`PublicLinkToolsListener` + `js/public-link-tools.js` (an init script, so the list header is registered before the files app mounts) add to every public link page that allows downloads:
+`PublicLinkToolsListener` + `js/public-link-tools.js` (an init script; the icons are kept in the breadcrumb row by a MutationObserver) add to every public link page that allows downloads:
 
-- above the file list, the current folder as a zip: `<service>/shared/<token>?download[&path=…]` (no password), or a curl command for `<service>/public/<token>/<path>/?accept=zip` (password), with a copy button;
+- next to the "Public share" breadcrumb, for the current folder as a zip: a download icon (`<service>/shared/<token>?download[&path=…]`, no password) and a copy button (that address, or for a password link a curl command for `<service>/public/<token>/<path>/?accept=zip` with `-u x:PASSWORD`);
 - "Copy download link" in a file's menu and in the toolbar of a selection: `<service>/public/<token>/<path>` (a folder: `?accept=zip`), as a curl command with `-u x:PASSWORD` for password links;
 - the DICOM viewer's file action is removed on link pages.
 
