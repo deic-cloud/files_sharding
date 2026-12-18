@@ -134,6 +134,51 @@ if ($node instanceof Folder) {
 	}
 }
 
+// A folder as one zip archive: GET /public/<token>/[<subfolder>/]?accept=zip, or an
+// Accept: application/zip header - as Nextcloud's own /public.php/dav/files/<token>/ does.
+// Only on explicit request (a browser's Accept never names zip), only with read permission,
+// and not when the link forbids downloads. (No tar: Nextcloud's tar streamer writes only the
+// first entry, 34.0 - its own /public.php/dav gives the same broken tar.)
+$sdAccept = strtolower((string)($_GET['accept'] ?? ($_SERVER['HTTP_ACCEPT'] ?? '')));
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && $node instanceof Folder
+	&& preg_match('#(^|,)\s*(application/zip|zip)\s*(;|,|$)#', $sdAccept)) {
+	if (!($mask & \OCP\Constants::PERMISSION_READ)
+		|| $share->getAttributes()?->getAttribute('permissions', 'download') === false) {
+		http_response_code(403);
+		exit;
+	}
+	$sdSub = implode('/', array_map('rawurldecode', array_slice($segs, $consumed)));
+	try {
+		$sdTarget = trim($sdSub, '/') === '' ? $node : $node->get(trim($sdSub, '/'));
+	} catch (\Throwable) {
+		http_response_code(404);
+		exit;
+	}
+	if ($sdTarget instanceof Folder) {
+		$streamer = new \OC\Streamer(false, -1, 0, \OCP\Server::get(\OCP\IDateTimeZone::class));
+		$streamer->sendHeaders($sdTarget->getName());
+		$sdRoot = dirname($sdTarget->getPath());
+		$sdAdd = function (\OCP\Files\Node $n) use (&$sdAdd, $streamer, $sdRoot): void {
+			$name = substr($n->getPath(), strlen($sdRoot) + 1);
+			if ($n instanceof \OCP\Files\File) {
+				$fh = $n->fopen('rb');
+				if ($fh !== false) {
+					$streamer->addFileFromStream($fh, $name, $n->getSize(), $n->getMTime());
+				}
+			} elseif ($n instanceof Folder) {
+				$streamer->addEmptyDir($name, $n->getMTime());
+				foreach ($n->getDirectoryListing() as $c) {
+					$sdAdd($c);
+				}
+			}
+		};
+		$sdAdd($sdTarget);
+		$streamer->finalize();
+		exit;
+	}
+	// a file: served as usual below
+}
+
 $server = new Server($root);
 $server->setBaseUri($baseUri);
 $server->addPlugin(new \Sabre\DAV\Locks\Plugin(

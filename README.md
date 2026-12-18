@@ -385,6 +385,16 @@ How a link resolves, for bob opening a file of alice's:
 Known gap: a visitor who already has a session on the owner's node (e.g. from
 an SSO hop) is not redirected, and sees core's own "not found".
 
+### Addresses for scripts on public link pages
+
+`PublicLinkToolsListener` + `js/public-link-tools.js` (an init script, so the list header is registered before the files app mounts) add to every public link page that allows downloads:
+
+- above the file list, the current folder as a zip: `<service>/shared/<token>?download[&path=…]` (no password), or a curl command for `<service>/public/<token>/<path>/?accept=zip` (password), with a copy button;
+- "Copy download link" in a file's menu and in the toolbar of a selection: `<service>/public/<token>/<path>` (a folder: `?accept=zip`), as a curl command with `-u x:PASSWORD` for password links;
+- the DICOM viewer's file action is removed on link pages.
+
+`<service>` is `files_picocms.public_master_url`, else the master's URL; the master redirects to the server holding the files. `appinfo/public.php` serves `GET …/public/<token>/[<folder>/]?accept=zip` (or `Accept: application/zip`) as one zip archive, with read permission and unless the link forbids downloads (no tar: Nextcloud 34's tar streamer is broken).
+
 ### "Require login" on public links + access audit
 
 The *Public link* popup has a **Require login** checkbox (share attribute
