@@ -42,7 +42,7 @@ Then configure each node and register the silo URLs with the master.
 |-----|----------|-------------|
 | `files_sharding_shared_secret` | All nodes | Long random string. Authenticates inter-server API calls. |
 | `files_sharding_master` | Master only | Set to `true`. Omit or `false` on silos. |
-| `files_sharding_master_url` | Silos | Public URL of the master, e.g. `https://sciencedata.dk`. |
+| `files_sharding_master_url` | Silos | Public URL of the master, e.g. `https://cloud.example.org`. |
 | `files_sharding_master_internal_url` | Silos (optional) | Internal URL for silo→master calls. Falls back to `files_sharding_master_url`. |
 | `files_sharding_logout_url` | Master (optional) | Where the browser lands after logout (e.g. a public welcome page). Default: `/` — note that with user_saml + multiple user backends, an anonymous `/` shows the backend-select page. |
 | `files_sharding_sso_cookie_domain` | All nodes (optional) | Parent domain for the cluster SSO marker cookie (see *Cluster SSO hop*). Default: the master host minus its first label (`lab.example.org` → `.example.org`); a two-label master host disables the marker. |
@@ -113,7 +113,7 @@ Never gated: existing accounts (all earlier SAML accounts are marked, migrated o
 
 ## Login clients for pods (`Service/OidcClients.php`)
 
-With the OpenID Connect provider app (`oidc`, H2CK) enabled on the master, services can log people in with their ScienceData accounts. `internal/oidc/clients` (POST name, redirect_uri, gid) creates a confidential client with that one redirect URI, restricted to the group `gid` - the provider's own check: only members get a token; `internal/oidc/clients/delete` (POST client_id) removes it. Both shared-secret, master only. The answer carries the client's id and secret and the provider's addresses (issuer = the master). Used by user_pods for group pods (Overleaf). The provider has no API for other apps, so its entity classes are used directly (guarded; checked against oidc 2.6.x). Set `oidc allow_user_settings=no`, or users are asked to consent for each pod. Its authorize/consent pages are master-served (RedirectMiddleware::isMasterServedPath).
+With the OpenID Connect provider app (`oidc`, H2CK) enabled on the master, services can log people in with their accounts on this service. `internal/oidc/clients` (POST name, redirect_uri, gid) creates a confidential client with that one redirect URI, restricted to the group `gid` - the provider's own check: only members get a token; `internal/oidc/clients/delete` (POST client_id) removes it. Both shared-secret, master only. The answer carries the client's id and secret and the provider's addresses (issuer = the master). Used by user_pods for group pods (Overleaf). The provider has no API for other apps, so its entity classes are used directly (guarded; checked against oidc 2.6.x). Set `oidc allow_user_settings=no`, or users are asked to consent for each pod. Its authorize/consent pages are master-served (RedirectMiddleware::isMasterServedPath).
 
 ## SSH access: scp, sftp and rsync to one's files (`ssh/`)
 
@@ -324,7 +324,7 @@ Hard limit from core: a device password must be at least
 Nextcloud**. Core never looks shorter strings up in the token table — it takes
 them for account passwords — so a shorter one could be created but never used;
 the endpoint refuses them with a message (it reads the constant). The
-ScienceData image lowers the constant to **8** with a one-line core patch
+deployment can lower the constant to **8** with a one-line core patch
 (mfsbsd `patch_authtoken_min_length.pl`); `js/device-password.js` assumes 8
 for its early client-side message, so on a stock core the server message wins.
 The password-policy app's rules apply in either case.
@@ -432,7 +432,7 @@ minute (`files_sharding_sso_tried` cookie), so a stale marker cannot loop.
 Audit: `Application::boot` registers a shutdown hook that calls
 `apache_note('username', <identity>)` for every request with an identified
 person (logged-in user or link visitor); a LogFormat containing `%{username}n`
-(the ScienceData image has it) then records who fetched what. mod_php only —
+(if the deployment has it) then records who fetched what. mod_php only —
 a no-op under PHP-FPM.
 
 ### WebDAV
@@ -447,7 +447,7 @@ Users are identified as `user@masterhost` in federation. The master proxies shar
 
 ### Sharing model — one authority, derived caches
 
-Sharing is **not** distributed state. The **master is the single authority** and is consulted to *resolve* what a user can access; each silo holds only a **derived cache** that it reconciles against the master. This mirrors the pre-Nextcloud ScienceData design (sharing as a function of a few authoritative tables) and is what keeps silo replacement, user migration, and downtime from being sharing problems: the worst case is staleness until the next reconcile, never permanent drift.
+Sharing is **not** distributed state. The **master is the single authority** and is consulted to *resolve* what a user can access; each silo holds only a **derived cache** that it reconciles against the master. This mirrors the pre-Nextcloud (ownCloud 7) design (sharing as a function of a few authoritative tables) and is what keeps silo replacement, user migration, and downtime from being sharing problems: the worst case is staleness until the next reconcile, never permanent drift.
 
 - **Authority (master):** incoming federated shares aggregate in the master's `oc_share_external`; the master's rows are **pull-validated** against the owning silos by `ShareAuthorityReconcileJob` (see `docs/share-lifecycle.md` — the canonical description of the share model, delivery, invariants and DAV surface).
 - **Group shares** are delivered by **per-member federated fan-out** (`GroupShareFanoutService`): one real federated child `owner→member@master` per cross-silo member, riding the ordinary OCM path with a proper per-recipient token — no public link, no owner impersonation. Reconcile is stateless and idempotent; membership changes re-reconcile via `GroupMembershipListener`.
