@@ -478,6 +478,24 @@ class CertificateService {
 
 	/** @param \OpenSSLCertificateSigningRequest $csr */
 	private function signCsr(mixed $csr, mixed $privKey, int $days): mixed {
+		// An end-entity certificate: CA:FALSE. Without an extension section of our own,
+		// openssl_csr_sign() takes the system openssl.cnf's default, the CA profile
+		// (CA:TRUE) - a user could then issue certificates for any DN (e.g. the batch
+		// daemon's), and Java TLS clients (GridFactory) do not offer such a certificate.
+		// No key usage restrictions, as on the old service (plain 'openssl x509 -req').
+		$conf = tempnam(sys_get_temp_dir(), 'fsh-ee-');
+		file_put_contents($conf, "[req]\ndistinguished_name = dn\nprompt = no\n[dn]\n"
+			. "[fsh_end_entity]\nbasicConstraints = critical,CA:FALSE\n"
+			. "subjectKeyIdentifier = hash\nauthorityKeyIdentifier = keyid,issuer\n");
+		$opts = ['digest_alg' => 'sha256', 'config' => $conf, 'x509_extensions' => 'fsh_end_entity'];
+		try {
+			return $this->signCsrWith($csr, $privKey, $days, $opts);
+		} finally {
+			@unlink($conf);
+		}
+	}
+
+	private function signCsrWith(mixed $csr, mixed $privKey, int $days, array $opts): mixed {
 		$caCertPath = $this->config->getSystemValueString('my_ca_certificate', '');
 		$caKeyPath  = $this->config->getSystemValueString('my_ca_privatekey', '');
 		// A unique serial per certificate. openssl_csr_sign() defaults to 0, so
@@ -490,12 +508,12 @@ class CertificateService {
 			$caCert = openssl_x509_read((string)file_get_contents($caCertPath));
 			$caKey  = openssl_pkey_get_private((string)file_get_contents($caKeyPath));
 			if ($caCert !== false && $caKey !== false) {
-				return openssl_csr_sign($csr, $caCert, $caKey, $days, ['digest_alg' => 'sha256'], $serial);
+				return openssl_csr_sign($csr, $caCert, $caKey, $days, $opts, $serial);
 			}
 			$this->logger->warning('files_sharding: CertificateService: could not read CA cert/key, falling back to self-signed');
 		}
 
 		// Self-sign
-		return openssl_csr_sign($csr, null, $privKey, $days, ['digest_alg' => 'sha256'], $serial);
+		return openssl_csr_sign($csr, null, $privKey, $days, $opts, $serial);
 	}
 }
