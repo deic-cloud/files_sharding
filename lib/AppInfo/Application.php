@@ -240,14 +240,11 @@ class Application extends App implements IBootstrap {
 				return;
 			}
 
-			// Hide received-share mounts (local + federated).
-			if (interface_exists(\OCA\Files_Sharing\ISharedMountPoint::class)) {
-				$server->get(\OCP\Files\Config\IMountProviderCollection::class)
-					->registerMountFilter(
-						static fn (\OCP\Files\Mount\IMountPoint $mount, \OCP\IUser $user): bool
-							=> !($mount instanceof \OCA\Files_Sharing\ISharedMountPoint)
-					);
-			}
+			// Received shares (local + federated) are hidden at the WebDAV level by
+			// DAV\ConcealSharesPlugin (added by SabrePluginListener under the same
+			// gate). NOT by a mount filter: core records the filtered mounts in
+			// oc_mounts, so every WebDAV request wiped the user's share entries
+			// and the web UI's lookups by file id failed (2026-12-27).
 
 			// The grant-folder root inside home storages is hidden by a storage
 			// wrapper — added by ConcealGrantsWrapperListener during filesystem

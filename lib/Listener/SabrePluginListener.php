@@ -34,6 +34,16 @@ class SabrePluginListener implements IEventListener {
 		$event->getServer()->addPlugin(
 			new \OCA\FilesSharding\DAV\RestrictedAccountPlugin($this->accountPolicy, $this->request, $this->userSession, $this->logger)
 		);
+		// Received shares off the default WebDAV surface for external clients
+		// (same gate as the grant concealment; see Application::concealSharesFromDavClients).
+		try {
+			if (interface_exists(\OCA\Files_Sharing\ISharedMountPoint::class)
+				&& \OCP\Server::get(ConcealGrantsWrapperListener::class)->applies()) {
+				$event->getServer()->addPlugin(new \OCA\FilesSharding\DAV\ConcealSharesPlugin($this->logger));
+			}
+		} catch (\Throwable $e) {
+			$this->logger->warning('files_sharding: conceal gate failed: ' . $e->getMessage());
+		}
 		$event->getServer()->addPlugin(
 			new FolderFilterPlugin($this->shardingService, $this->request, $this->userSession, $this->logger)
 		);
