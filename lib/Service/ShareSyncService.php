@@ -261,7 +261,6 @@ class ShareSyncService {
 		$this->notificationManager->notify($notification);
 	}
 
-	/** A mountpoint ("/media") not already used by another of this user's mirrors; appends " (N)" on collision. */
 	/**
 	 * Is this incoming mirror the user_group_admin sponsored-folder SYSTEM share?
 	 * True when the RECIPIENT owns a grant group named exactly like the shared
@@ -295,6 +294,12 @@ class ShareSyncService {
 		}
 	}
 
+	/**
+	 * A mountpoint ("/media") not already used by another of this user's mirrors,
+	 * by a local share they received, or by their own file/folder of that name;
+	 * appends " (N)" on collision. (A mirror placed on an own folder hides it:
+	 * test1's own "music" under test2's shared "/music", 2026-12-29.)
+	 */
 	private function uniqueMountpoint(string $userId, string $name): string {
 		$candidate = $name;
 		$i = 2;
@@ -314,6 +319,39 @@ class ShareSyncService {
 		$c = $qb->executeQuery();
 		$taken = $c->fetch() !== false;
 		$c->closeCursor();
-		return $taken;
+		return $taken || $this->ownEntryExists($userId, $mp) || $this->localShareTargetTaken($userId, $mp);
+	}
+
+	/** Does the user's home storage have a file/folder at this top-level path? (file cache, no filesystem setup) */
+	private function ownEntryExists(string $userId, string $mp): bool {
+		try {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('f.fileid')->from('filecache', 'f')
+			   ->innerJoin('f', 'storages', 's', $qb->expr()->eq('s.numeric_id', 'f.storage'))
+			   ->where($qb->expr()->in('s.id', $qb->createNamedParameter(
+				   ['home::' . $userId, 'object::user:' . $userId], IQueryBuilder::PARAM_STR_ARRAY)))
+			   ->andWhere($qb->expr()->eq('f.path_hash', $qb->createNamedParameter(md5('files/' . trim($mp, '/')))))
+			   ->setMaxResults(1);
+			$c = $qb->executeQuery();
+			$hit = $c->fetch() !== false;
+			$c->closeCursor();
+			return $hit;
+		} catch (\Throwable) {
+			return false;
+		}
+	}
+
+	/** Is this path the target of a local (same-node) share the user received? */
+	private function localShareTargetTaken(string $userId, string $mp): bool {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id')->from('share')
+		   ->where($qb->expr()->eq('share_with', $qb->createNamedParameter($userId)))
+		   ->andWhere($qb->expr()->in('share_type', $qb->createNamedParameter([IShare::TYPE_USER, IShare::TYPE_USERGROUP], IQueryBuilder::PARAM_INT_ARRAY)))
+		   ->andWhere($qb->expr()->eq('file_target', $qb->createNamedParameter('/' . trim($mp, '/'))))
+		   ->setMaxResults(1);
+		$c = $qb->executeQuery();
+		$hit = $c->fetch() !== false;
+		$c->closeCursor();
+		return $hit;
 	}
 }
